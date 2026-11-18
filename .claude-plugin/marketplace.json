@@ -1,0 +1,14 @@
+{
+  "name": "ai-workflow",
+  "description": "Generic AI workflow rules and skills for Claude Code and Codex.",
+  "owner": {
+    "name": "gino-carignano"
+  },
+  "plugins": [
+    {
+      "name": "core",
+      "source": "./plugins/core",
+      "description": "Always-on core rules and an independent review that uses Codex when installed."
+    }
+  ]
+}

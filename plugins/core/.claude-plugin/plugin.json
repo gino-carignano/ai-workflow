@@ -1,0 +1,16 @@
+{
+  "name": "core",
+  "description": "Always-on core rules and an independent review that uses Codex when installed.",
+  "author": {
+    "name": "gino-carignano"
+  },
+  "repository": "https://github.com/gino-carignano/ai-workflow",
+  "userConfig": {
+    "reviewer": {
+      "type": "string",
+      "title": "Reviewer",
+      "description": "Who reviews local changes: auto (Codex if installed, else Claude), codex or claude.",
+      "default": "auto"
+    }
+  }
+}
