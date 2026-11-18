@@ -41,7 +41,19 @@ Quien no usa Codex no necesita nada más: la skill `review` usa Claude cuando Co
 
 ### Configuración
 
-`reviewer`: `auto` (por defecto: Codex si está instalado, si no Claude), `codex` o `claude`. En Claude Code se cambia desde `/config` o al habilitar el plugin.
+| Opción | Valores |
+|---|---|
+| `reviewer` | `auto` (por defecto: Codex si está instalado, si no Claude), `codex` o `claude` |
+| `language` | Idioma de las respuestas, por ejemplo `Spanish (rioplatense, voseo)`. Vacío: el idioma en que escribís |
+
+Se cambian con `/plugin configure core@ai-workflow`: en un campo de texto el valor se escribe sobre la misma fila y se guarda con "Save configuration". Por CLI: `echo '{"language":"Spanish"}' | claude plugin configure core@ai-workflow --values-stdin`. En los dos casos, reiniciá la sesión.
+
+### Skills
+
+| Skill | Qué hace |
+|---|---|
+| `review` | Revisión independiente del diff local (Codex si está, si no un subagente de Claude). Después corrige los hallazgos que apruebes, con un test de regresión primero |
+| `sync` | Copia las reglas a `~/.codex/AGENTS.md`. Claude ya lo hace solo al iniciar sesión; a mano solo hace falta si usás Codex sin Claude |
 
 ## Estructura
 

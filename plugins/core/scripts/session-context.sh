@@ -1,7 +1,7 @@
 #!/bin/sh
 # Plain stdout from a SessionStart hook is added to the session context.
 dir="$(dirname "$0")"
-cat "$dir/../rules/core.md"
+"$dir/rules.sh"
 
 # Codex CLI does not run plugin hooks, so Claude keeps Codex's copy of the rules current.
 # Silent and non-fatal: anything printed here would land in Claude's context.

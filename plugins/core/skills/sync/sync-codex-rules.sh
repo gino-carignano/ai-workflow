@@ -11,7 +11,7 @@ case "${1:-}" in
   *) usage ;;
 esac
 
-rules="$(cd "$(dirname "$0")/../../rules" && pwd)/core.md"
+rules_script="$(cd "$(dirname "$0")/../../scripts" && pwd)/rules.sh"
 codex_home="${CODEX_HOME:-$HOME/.codex}"
 start='<!-- ai-workflow:core:start -->'
 end='<!-- ai-workflow:core:end -->'
@@ -34,7 +34,7 @@ block="$tmp_dir/block.md"
 {
   echo "$start"
   echo "<!-- Managed by the ai-workflow plugin: Claude Code refreshes this block at session start; with Codex alone, run the plugin's sync skill. Edits inside the block are overwritten. -->"
-  cat "$rules"
+  "$rules_script"
   echo "$end"
 } > "$block"
 

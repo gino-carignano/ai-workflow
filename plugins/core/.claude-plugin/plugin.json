@@ -16,6 +16,12 @@
         "codex",
         "claude"
       ]
+    },
+    "language": {
+      "type": "string",
+      "title": "Reply language",
+      "description": "Language Claude and Codex reply in, e.g. Spanish (rioplatense, voseo). Empty: the language you write in.",
+      "default": ""
     }
   }
 }
