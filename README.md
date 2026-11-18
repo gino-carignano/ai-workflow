@@ -24,7 +24,12 @@ codex plugin add core@ai-workflow
 
 Con un repo privado, Codex necesita la URL SSH: con `owner/repo` clona por HTTPS sin credenciales y falla con "Repository not found".
 
-Codex no ejecuta hooks de plugins, así que las reglas siempre activas todavía no le llegan (ver [docs/spike-checklist.md](docs/spike-checklist.md)).
+Codex no ejecuta hooks de plugins, así que las reglas siempre activas le llegan por otra vía: un bloque administrado en `~/.codex/AGENTS.md`, que Codex lee en todos los proyectos.
+
+- **Si usás Claude Code y Codex:** no hay que hacer nada. Al iniciar cada sesión, Claude actualiza ese bloque si cambió.
+- **Si usás solo Codex:** corré `$sync` después de instalar o actualizar el plugin.
+
+Solo se toca el bloque entre `<!-- ai-workflow:core:start -->` y `<!-- ai-workflow:core:end -->`, y antes de cambiar el archivo se guarda una copia `.bak`.
 
 Quien no usa Codex no necesita nada más: la skill `review` usa Claude cuando Codex no está instalado.
 
@@ -32,7 +37,7 @@ Quien no usa Codex no necesita nada más: la skill `review` usa Claude cuando Co
 
 | Plugin | Contenido |
 |---|---|
-| `core` | Reglas siempre activas (`rules/core.md`, inyectadas por un hook al iniciar sesión) y la skill `review` |
+| `core` | Reglas siempre activas (`rules/core.md`: en Claude las inyecta un hook al iniciar sesión, en Codex las copia ese mismo hook o la skill `sync`) y la skill `review` |
 
 ### Configuración
 
@@ -48,7 +53,8 @@ plugins/core/
   .codex-plugin/plugin.json
   rules/core.md                      reglas siempre activas: cortas, menos de 10.000 caracteres
   hooks/hooks.json                   SessionStart → scripts/session-context.sh
-  skills/review/
+  skills/review/                     revisión independiente: Codex si está, si no Claude
+  skills/sync/                       copia las reglas a ~/.codex/AGENTS.md
 ```
 
 ## Desarrollo

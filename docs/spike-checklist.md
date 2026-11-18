@@ -7,10 +7,10 @@ Objetivo: confirmar con evidencia qué funciona en cada herramienta antes de mig
 | 1 | Los manifiestos son válidos | `claude plugin validate .` y `plugins/core`; Codex: el marketplace aparece en `codex plugin marketplace list` | ✅ | ✅ |
 | 2 | Instala desde el repo privado de GitHub | comandos del README | ✅ (SSH) | ✅ solo con URL SSH |
 | 3 | La skill aparece y se invoca | Claude: `/core:review`; Codex: `$review` o `/skills` | ✅ | ✅ aparece como `core:review` |
-| 4 | El hook inyecta las reglas | sesión nueva: "¿qué reglas de ai-workflow tenés?" debe citar `core rules (v0.1)` | ✅ | ❌ `plugin_hooks: removed` |
-| 5 | `userConfig` llega a la skill | Claude: cambiar `reviewer` a `claude` y ver que la skill lo respeta; Codex: el placeholder sin expandir cae en `auto` | ✅ (configurado por CLI) | pendiente |
-| 6 | `review` usa Codex si está y Claude si no | con Codex instalado y simulando que no está (`reviewer=claude`) | ✅ detectó el error de `sum.js` | pendiente |
-| 7 | Un commit nuevo llega a los usuarios | push de un cambio en `rules/core.md`; Claude: `claude plugin update core@ai-workflow`; Codex: `codex plugin marketplace upgrade` (y bump de `version` en `.codex-plugin/plugin.json`) | | |
+| 4 | El hook inyecta las reglas | sesión nueva: "¿qué reglas de ai-workflow tenés?" debe citar `core rules (v0.1)` | ✅ | ❌ `plugin_hooks: removed` → skill `sync` (pendiente de probar) |
+| 5 | `userConfig` llega a la skill | Claude: cambiar `reviewer` a `claude` y ver que la skill lo respeta; Codex: el placeholder sin expandir cae en `auto` | ✅ (configurado por CLI) | ✅ |
+| 6 | `review` usa Codex si está y Claude si no | con Codex instalado y simulando que no está (`reviewer=claude`) | ✅ detectó el error de `sum.js` | ✅ |
+| 7 | Un commit nuevo llega a los usuarios | push de un cambio en `rules/core.md`; Claude: `claude plugin update core@ai-workflow`; Codex: `codex plugin marketplace upgrade` (y bump de `version` en `.codex-plugin/plugin.json`) | ✅ `0af7ea1` → `eb282b9`, conserva la configuración | ✅ `0.1.0` → `0.1.1` |
 
 ## Resultados
 
