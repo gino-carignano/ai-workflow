@@ -54,6 +54,44 @@ Se cambian con `/plugin configure core@ai-workflow`: en un campo de texto el val
 |---|---|
 | `review` | Revisión independiente del diff local (Codex si está, si no un subagente de Claude). Después corrige los hallazgos que apruebes, con un test de regresión primero |
 | `sync` | Copia las reglas a `~/.codex/AGENTS.md`. Claude ya lo hace solo al iniciar sesión; a mano solo hace falta si usás Codex sin Claude |
+| `task` | Arma el brief de una tarea (issue, alcance, estado, contexto, contrato, chequeo funcional) y se detiene para que lo apruebes. El brief guarda el estado para retomar |
+| `pr-review` | Revisa un PR de cualquier repo del proyecto contra su tarea, su spec y los criterios del repo; publica solo con tu confirmación. Seguimiento incremental, impacto en otros repos, aprobar o mergear solo si lo pedís |
+| `weekly-summary` | Resumen semanal desde GitHub, agrupado por historia |
+| `catch-up` | Retoma lo que dejó la otra IA (Claude o Codex): brief, tareas de OpenSpec, git y el log de su sesión |
+
+### Agentes (solo Claude Code)
+
+`explorer` (ubica código, Codegraph primero) y `researcher` (busca en la documentación). Son de solo lectura y usan un modelo rápido.
+
+## Configuración del proyecto: `ai-workflow.json`
+
+Lo que las skills no pueden deducir. Va en la raíz del proyecto (en un workspace con varios repos, en la carpeta que los contiene). Sin este archivo, las skills deducen owner y repo del remoto de GitHub.
+
+```json
+{
+  "github": { "owner": "mi-org", "repos": ["backend", "frontend"], "storyRepo": "backend", "project": 16 },
+  "branchIssue": [
+    { "pattern": "^(\\d+)-fe-", "repo": "backend" },
+    { "pattern": "^(\\d+)-" }
+  ],
+  "briefs": ".tasks",
+  "repos": {
+    "backend": { "path": "backend", "reviewCriteria": ["docs/code-review.md"] },
+    "frontend": { "path": "frontend", "reviewCriteria": ["docs/code-review.md"] }
+  },
+  "functionalCheck": "wiki"
+}
+```
+
+| Campo | Para qué |
+|---|---|
+| `github.repos`, `storyRepo`, `project` | Dónde buscar issues y PRs, dónde viven las historias, qué board leer |
+| `branchIssue` | Cómo sacar el issue de una rama: el primer patrón que coincide da el número y, si lo indica, el repo |
+| `briefs` | Carpeta de los briefs de `task` |
+| `repos.<repo>.path`, `reviewCriteria` | Carpeta local de cada repo y los documentos con sus criterios de review |
+| `functionalCheck` | Skill del proyecto que valida contra la fuente funcional (opcional) |
+
+Las convenciones escritas (cómo se nombran los issues, dónde está cada doc) siguen en el `AGENTS.md` del proyecto, que las skills leen.
 
 ## Estructura
 
@@ -67,6 +105,9 @@ plugins/core/
   hooks/hooks.json                   SessionStart → scripts/session-context.sh
   skills/review/                     revisión independiente: Codex si está, si no Claude
   skills/sync/                       copia las reglas a ~/.codex/AGENTS.md
+  skills/task, pr-review, weekly-summary, catch-up/
+  agents/                            explorer, researcher
+  scripts/aiw_config.py              busca y resuelve ai-workflow.json
 ```
 
 ## Desarrollo

@@ -1,0 +1,259 @@
+---
+name: pr-review
+description: Review a pull request of any of the project's repositories against its linked task (GitHub issue and parent story, with acceptance criteria), its OpenSpec change or spec, the repository's review criteria and the project's functional source, then show graded findings (🔴/🟠/🟡) and, only after explicit confirmation, post them to GitHub as a COMMENT review. Reports the impact of contract changes on the project's other repositories. When the PR already has an AI review, it runs an incremental follow-up. Approving or merging happens only when the user explicitly asks. Use when the user asks to review, re-review, approve or merge a PR, check a PR against its issue or spec, or leave review comments on it.
+argument-hint: "<repo>#<pr> | <pr URL> | <pr> [--task <repo>#<n>] [--full] [--verify] [--comment]"
+---
+
+# PR Review
+
+## Invocation
+
+```
+/pr-review <repo>#<N> | <PR URL> | <N> [--task <repo>#<n> | <issue URL>] [--full] [--verify] [--comment]
+```
+
+- `--task`: the linked task, when the PR doesn't reference it. It takes precedence over step 2.
+- `--full`: a complete review even when a previous AI review exists (see "Follow-up mode").
+- `--verify`: run build, lint and the related tests on the PR head in a temporary worktree (step 5).
+- `--comment`: post to GitHub after confirmation. Without it, the review is a local preview only.
+
+## 0. Load the project and resolve the PR
+
+```bash
+python3 -I <this skill's folder>/../../scripts/aiw_config.py
+```
+
+It gives `root`, the GitHub `owner`, the `repos` (each with its local `path` and its `reviewCriteria` files), the `branchIssue` patterns, `github.storyRepo`, `github.project` and `functionalCheck`.
+
+Which repository the PR belongs to (numbers repeat across repositories; within one repository an issue and a PR never share a number):
+
+| Input | PR |
+|---|---|
+| `<repo>#<N>` or a PR URL | that one |
+| `<N>` inside one of the project's repositories | that repository's |
+| `<N>` elsewhere (a workspace with several repositories) | look it up in every repository of the config. One match → that one. Several → show their titles and ask. Never pick silently |
+| nothing | `gh pr list -R <owner>/<repo> --state open` for each repository, and ask which |
+
+Every `gh` call names the repository (`-R <owner>/<repo>`, `repos/<owner>/<repo>/…`), so the skill works from any folder. Below, `<repo>` is the PR's repository and `<path>` its local folder.
+
+## Hard rules
+
+- Never post anything without showing the findings first and getting an explicit "sí" / "yes", even when `--comment` was passed.
+- Post as `COMMENT`. Never approve, request changes or merge on your own initiative: see "Approve and merge".
+- Read-only on the repositories: do not edit files, stage, commit, switch branches or check out the PR in the user's working tree. Do not move project cards.
+- Leave no traces. Read PR code with `gh pr diff` / `gh api`. If a step creates a worktree, a local branch or a ref (`--verify`, a `git fetch origin pull/<N>/head:…`), remove it at the end (`git worktree remove`, `git branch -D`, `git update-ref -d`), after checking the worktree has no changes of its own, and tell the user what you removed.
+- Findings are anchored to changed lines and verified by reading the code. Drop what you can't confirm, or downgrade it to 🟡.
+- Quality over rules: a criterion whose fix would make the design worse is raised as a point to discuss, not as a defect.
+
+## Steps
+
+### 1. Load the PR
+
+```bash
+gh pr view <N> -R <owner>/<repo> --json number,title,body,state,isDraft,author,headRefName,baseRefName,headRefOid,files,closingIssuesReferences,url
+gh pr diff <N> -R <owner>/<repo>
+```
+
+Stop if the PR is closed or merged. If it is a draft, ask whether to continue.
+
+Read the repository's review criteria first: the `reviewCriteria` files of `<repo>` (relative to `<path>`), or the files its `AGENTS.md` points to. They hold the criteria, the severity scale, what not to comment and the comment templates. When there are none, use the defaults at the end of this file.
+
+Check for a previous AI review (its summary ends with "Revisión asistida por IA"):
+
+```bash
+gh api repos/<owner>/<repo>/pulls/<N>/reviews \
+  --jq '[.[] | select(.body | contains("Revisión asistida por IA"))] | last | {id, commit_id, submitted_at}'
+```
+
+If there is one and `--full` was not passed, switch to **Follow-up mode**. Steps 2 and 3 still apply: the task and the spec don't change between commits.
+
+### 2. Find the task and its acceptance criteria
+
+Resolve the linked issue in this order and stop at the first hit:
+
+0. `--task`.
+1. `closingIssuesReferences`, and explicit references in the PR body (`owner/repo#123`, `#123`, issue URLs).
+2. The branch, with the project's `branchIssue` patterns: the first pattern that matches gives the number, and its `repo` (or the PR's repository when the pattern names none).
+3. Nothing: search the project's repositories with keywords from the PR title, show up to 3 candidates and **ask** which one is the task, or whether there is none.
+
+```bash
+gh search issues "<keywords>" --repo <owner>/<repo1> --repo <owner>/<repo2> --limit 5 --json repository,number,title,state
+gh issue view <n> -R <owner>/<task repo> --json number,title,body,labels,state,url
+```
+
+Project board status, when the config has `github.project` (needs the `read:project` scope; skip it if it fails):
+
+```bash
+gh project item-list <project> --owner <owner> --limit 1000 --format json \
+  --jq '.items[] | select(.content.number==<n> and (.content.repository|endswith("/<task repo>"))) | {status, title}'
+```
+
+**Walk up to the user story.** A task is usually a sub-issue of a story (in `github.storyRepo` when the project has one). The story holds the description and the acceptance criteria. Fetch the parent, its sibling tasks and the parent's own parent:
+
+```bash
+gh api graphql -F owner=<owner> -F repo=<task repo> -F n=<n> -f query='
+query($owner:String!,$repo:String!,$n:Int!){ repository(owner:$owner,name:$repo){ issue(number:$n){
+  number title body
+  parent { number title body repository { nameWithOwner }
+    parent { number title }
+    subIssues(first:20){ nodes { number title state repository { name } } } } } } }'
+```
+
+Then collect the criteria:
+
+- The task's own acceptance criteria, and the story's.
+- Classify each story criterion: **this PR** or **another task**, identified from the sibling titles and repositories.
+- The story's notes, "out of scope" or "future story" items are **explicit non-goals**: never raise a finding for them.
+- The API contract, when the PR uses or changes one: the sources the project's `AGENTS.md` names (endpoint docs, notes for other teams, the sibling task), confirmed against the owner's code. When the sources disagree, the code wins.
+
+If neither the task nor its story has criteria, or no issue is found, record that. Never invent criteria.
+
+### 3. Find the expected behavior
+
+Use whichever exist:
+
+- An OpenSpec change folder in the PR files (`openspec/changes/<id>/`): its proposal, delta specs, design and tasks. Its tasks should follow test-first (red, green, refactor).
+- `openspec/specs/<capability>/spec.md` for the touched capabilities.
+- The project documentation its `AGENTS.md` points to for that module.
+
+**Functional check**, when the config names a `functionalCheck` skill: run its code-review procedure on the task and the diff. It outranks specs and docs on behavior.
+
+### 3b. Impact on the project's other repositories
+
+Only when the config lists more than one repository. For every route, request or response shape, event or shared type the PR changes, look for its use in the other repositories: Codegraph or `grep -rn` in their local `path`, or `gh search code "<route>" --repo <owner>/<other>`. Record which modules or screens depend on it. A contract change something depends on, with no note in the PR, spec or docs, is a finding. If nothing uses it, say so in the summary.
+
+### 4. Correctness pass
+
+Pick the reviewer as the `review` skill does (configured `reviewer`, else Codex when installed, else Claude), and give it the PR's diff, not the local working tree:
+
+- **Codex**: `codex exec` with a read-only sandbox, stdin closed and a prompt that asks for a correctness review of `gh pr diff <N> -R <owner>/<repo>`, returning raw findings (severity, file, line in the new version, problem, why, fix).
+- **Claude**: the `code-review` skill with `<N> medium` when it is available (never `--comment` or `--fix`); otherwise a fresh subagent with the same prompt as Codex.
+
+Treat what it returns as candidate findings and verify each one against the code.
+
+### 5. Project checklist and verification
+
+Go through every section of the criteria against the diff: acceptance criteria, spec scenarios, the repository's rules, tests (a behavior change with no test is a finding, since development is test-driven; regression tests for fixes; no new `.only` / `.skip`), and docs and spec updates (functional docs ship with functional changes).
+
+Mark each acceptance criterion: ✅ met · ❌ not met · ❓ can't verify from the code · ↗ out of scope (name the task). Only ❌ on criteria in scope can become findings.
+
+Read CI first: `gh pr checks <N> -R <owner>/<repo>`. Verify locally only when CI is missing or failing:
+
+- If the current branch of `<path>` equals `headRefName`, run the checks in place.
+- Otherwise, with `--verify`, in a temporary worktree outside the repository:
+
+  ```bash
+  git -C <path> fetch origin pull/<N>/head:pr-review-<N>
+  git -C <path> worktree add <scratch dir>/<repo>-pr-<N> pr-review-<N>
+  ```
+
+  If the PR doesn't touch the manifest or lockfile, link the installed dependencies instead of reinstalling.
+- Otherwise, note in the summary that local verification did not run.
+
+Run the repository's own scripts (build, lint, tests related to the changed files) with its package manager, and report only what the PR introduces.
+
+### 6. Consolidate
+
+- Merge the candidates from steps 3 to 5 and drop duplicates.
+- Apply the criteria's "what not to comment".
+- Skip findings already raised: `gh api repos/<owner>/<repo>/pulls/<N>/comments --paginate --jq '.[] | {path, line, body}'`.
+- Grade each finding 🔴 / 🟠 / 🟡 with the criteria's scale.
+- For each one keep: file, line in the new version, severity, one-line summary, why, suggested fix, and the criterion it comes from.
+
+### 7. Preview
+
+In the user's language:
+
+1. The summary block (template from the criteria).
+2. A table of 🔴 and 🟠 findings: severity, `file:line`, summary, criterion.
+3. The 🟡 suggestions as a short list.
+4. What would be posted: the number of inline comments plus one summary review.
+
+With `--comment`, end by asking "¿Publico esta revisión en <repo>#<N>?". Without it, say it can be rerun with `--comment`.
+
+### 8. Post (only after confirmation)
+
+One review: 🔴 and 🟠 as inline comments (inline template, ending with `<sub>🤖 Generado por IA</sub>`), and the summary with the 🟡 suggestions as the body (ending with the "Revisión asistida por IA" footer). Write the JSON to a temp file:
+
+```bash
+gh api repos/<owner>/<repo>/pulls/<N>/reviews --method POST --input <file.json>
+```
+
+```json
+{
+  "commit_id": "<headRefOid>",
+  "event": "COMMENT",
+  "body": "<summary markdown>",
+  "comments": [{ "path": "src/…", "line": 42, "side": "RIGHT", "body": "<inline markdown>" }]
+}
+```
+
+`line` must fall inside a diff hunk of the new file. When GitHub rejects a comment with a 422, move that finding into the summary under "Hallazgos fuera del diff" and retry without it. Then print the review URL.
+
+## Approve and merge
+
+Only when the user explicitly asks for it on **this** PR. Approving doesn't authorize merging: confirm each one separately.
+
+1. Before approving, say whether the review has open 🔴 findings or ❌ criteria in scope, and ask whether to approve anyway.
+2. `gh pr review <N> -R <owner>/<repo> --approve --body "<short reason>"`
+3. Before merging: `gh pr view <N> -R <owner>/<repo> --json mergeable,mergeStateStatus,baseRefName,reviewDecision`. Stop if it is not `MERGEABLE` or the base is not the one the user expects.
+4. Merge with the method the repository's history uses (`--merge`, `--squash` or `--rebase`; ask if unsure), keeping the branch unless the user asks to delete it.
+5. Report the merge commit, and that the local base branch needs a pull.
+
+## Follow-up mode
+
+When the PR already has an AI review and new commits came after it: tell the author what was fixed, what is still pending and what is new, without repeating the first review.
+
+### F1. Incremental or full
+
+```bash
+gh api repos/<owner>/<repo>/compare/<previous commit_id>...<headRefOid> \
+  --jq '{status, ahead_by, behind_by, merges: ([.commits[] | select((.parents|length) > 1)] | length), files: [.files[].filename]}'
+```
+
+| Result | Mode |
+|---|---|
+| `identical` | Nothing new: say so and stop |
+| `ahead`, no merge commits | **Incremental**: only what changed since the previous review |
+| `diverged`, 404 (force-push or rebase), or merge commits | **Full review** (steps 3b to 7), plus F2 |
+
+### F2. Follow up every previous finding
+
+```bash
+gh api repos/<owner>/<repo>/pulls/<N>/reviews/<review id>/comments --jq '.[] | {id, path, original_line, body}'
+gh api repos/<owner>/<repo>/pulls/<N>/comments --paginate --jq '.[] | select(.in_reply_to_id) | {in_reply_to_id, user: .user.login, body}'
+```
+
+AI comments carry `🤖 Generado por IA` or belong to a review with the AI footer; anything else in the threads was written by a person. Include the previous summary's ❌/◐ criteria. For each finding, read the code at the head commit and mark it:
+
+- ✅ **Resuelto**: fixed (name the commit).
+- ◐ **Parcial**: say what's missing.
+- ❌ **Pendiente**: unchanged.
+- 💬 **Respondido**: the author replied. If the argument holds (intentional, out of scope, already covered), accept it and close the point. Never re-raise a finding the author convincingly rejected.
+
+### F3. Review only what's new
+
+Steps 4 and 5 on the incremental changes, keeping only candidates in files or lines the new commits touched, plus the callers of changed code. Re-evaluate the acceptance criteria. Don't comment again on a line already tracked in F2.
+
+### F4. Preview
+
+The follow-up summary, a table of the previous findings with their new status and a one-line reason, the new 🔴/🟠 findings and the 🟡 suggestions, and what would be posted (N thread replies, M new inline comments, one follow-up review). With `--comment`, ask "¿Publico el seguimiento en <repo>#<N>?" and wait for a yes.
+
+### F5. Post (only after confirmation)
+
+1. One reply per previous finding that changed status, each ending with `<sub>🤖 Generado por IA</sub>`:
+
+   ```bash
+   gh api repos/<owner>/<repo>/pulls/<N>/comments/<comment id>/replies --method POST -f body='<reply>'
+   ```
+
+   `✅ Resuelto en <sha>. <one line>` · `◐ Resuelto en parte en <sha>: falta <…>` · `❌ Sigue pendiente en <sha>.` · `💬 Tiene sentido, lo damos por cerrado.` Don't reply to an unchanged ❌ more than once across follow-ups.
+2. One follow-up review (`COMMENT`, `commit_id` = current head) with the summary and the new 🔴/🟠 inline.
+3. Don't resolve threads unless the user asks.
+
+## Defaults when the repository has no review criteria
+
+- Severity: 🔴 breaks behavior, security or data, or misses an acceptance criterion in scope · 🟠 risk, missing test for changed behavior, contract change without note, clear design problem · 🟡 suggestion.
+- Don't comment: style a linter or formatter covers, personal preferences, code the PR didn't touch, anything listed as a non-goal.
+- Summary: one line verdict, the acceptance criteria table, the counts per severity, the 🟡 list, the checks that ran and those that didn't, then `---` and `<sub>Revisión asistida por IA</sub>`.
+- Inline: `**<severity> <summary>**`, why it matters, the suggested fix, then `<sub>🤖 Generado por IA</sub>`.
