@@ -4,14 +4,17 @@ Objetivo: confirmar con evidencia qué funciona en cada herramienta antes de mig
 
 | # | Prueba | Cómo se verifica | Claude | Codex |
 |---|---|---|---|---|
-| 1 | Los manifiestos son válidos | `claude plugin validate .` y `plugins/core`; Codex: el marketplace aparece en `codex plugin marketplace list` | | |
-| 2 | Instala desde el repo privado de GitHub | comandos del README | | |
-| 3 | La skill aparece y se invoca | Claude: `/core:review`; Codex: `$review` o `/skills` | | |
-| 4 | El hook inyecta las reglas | sesión nueva: "¿qué reglas de ai-workflow tenés?" debe citar `core rules (v0.1)` | | |
-| 5 | `userConfig` llega a la skill | Claude: cambiar `reviewer` a `claude` y ver que la skill lo respeta; Codex: el placeholder sin expandir cae en `auto` | | |
-| 6 | `review` usa Codex si está y Claude si no | con Codex instalado y simulando que no está (`reviewer=claude`) | | |
+| 1 | Los manifiestos son válidos | `claude plugin validate .` y `plugins/core`; Codex: el marketplace aparece en `codex plugin marketplace list` | ✅ | ✅ |
+| 2 | Instala desde el repo privado de GitHub | comandos del README | ✅ (SSH) | ✅ solo con URL SSH |
+| 3 | La skill aparece y se invoca | Claude: `/core:review`; Codex: `$review` o `/skills` | ✅ | ✅ aparece como `core:review` |
+| 4 | El hook inyecta las reglas | sesión nueva: "¿qué reglas de ai-workflow tenés?" debe citar `core rules (v0.1)` | ✅ | ❌ `plugin_hooks: removed` |
+| 5 | `userConfig` llega a la skill | Claude: cambiar `reviewer` a `claude` y ver que la skill lo respeta; Codex: el placeholder sin expandir cae en `auto` | ✅ (configurado por CLI) | pendiente |
+| 6 | `review` usa Codex si está y Claude si no | con Codex instalado y simulando que no está (`reviewer=claude`) | ✅ detectó el error de `sum.js` | pendiente |
 | 7 | Un commit nuevo llega a los usuarios | push de un cambio en `rules/core.md`; Claude: `claude plugin update core@ai-workflow`; Codex: `codex plugin marketplace upgrade` (y bump de `version` en `.codex-plugin/plugin.json`) | | |
 
 ## Resultados
 
-Anotar acá lo que no funcionó y cómo se resolvió.
+- **Codex clona por HTTPS sin credenciales** (2026-11-18): `codex plugin marketplace add gino-carignano/ai-workflow` falla con "Repository not found" en un repo privado. Funciona con la URL SSH: `codex plugin marketplace add git@github.com:gino-carignano/ai-workflow.git`. La alternativa es `gh auth setup-git`.
+- **Codex CLI no ejecuta hooks de plugins** (codex-cli 0.164.0): `codex features list` muestra `plugin_hooks: removed`. Los hooks de usuario sí funcionan (`hooks: stable`). Para las reglas siempre activas en Codex hace falta otra vía: un bloque administrado en `~/.codex/AGENTS.md` o un hook de usuario en `~/.codex/hooks.json`.
+- **`userConfig` con `default` igual figura como no configurado** en Claude al instalar ("1 userConfig option not yet set"). La skill cae en `auto` igual, por la regla de placeholder vacío.
+- **Una opción de texto libre en `/plugin configure` no es obvia de usar**: el valor se escribe directamente sobre la fila del campo y se guarda con "Save configuration"; Enter sobre el campo vacío cierra el formulario con "No configuration changes". Por CLI: `echo '{"reviewer":"claude"}' | claude plugin configure core@ai-workflow --values-stdin` y reiniciar la sesión. Se pasó `reviewer` a valores fijos (`options`) para que se elija de una lista.

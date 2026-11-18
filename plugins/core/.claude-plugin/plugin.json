@@ -10,7 +10,12 @@
       "type": "string",
       "title": "Reviewer",
       "description": "Who reviews local changes: auto (Codex if installed, else Claude), codex or claude.",
-      "default": "auto"
+      "default": "auto",
+      "options": [
+        "auto",
+        "codex",
+        "claude"
+      ]
     }
   }
 }

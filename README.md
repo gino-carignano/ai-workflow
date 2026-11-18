@@ -18,9 +18,13 @@ El repo es privado: git tiene que poder clonarlo con tus credenciales (SSH o `gh
 ### Codex (opcional)
 
 ```bash
-codex plugin marketplace add gino-carignano/ai-workflow
+codex plugin marketplace add git@github.com:gino-carignano/ai-workflow.git
 codex plugin add core@ai-workflow
 ```
+
+Con un repo privado, Codex necesita la URL SSH: con `owner/repo` clona por HTTPS sin credenciales y falla con "Repository not found".
+
+Codex no ejecuta hooks de plugins, así que las reglas siempre activas todavía no le llegan (ver [docs/spike-checklist.md](docs/spike-checklist.md)).
 
 Quien no usa Codex no necesita nada más: la skill `review` usa Claude cuando Codex no está instalado.
 
