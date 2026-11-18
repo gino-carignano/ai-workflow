@@ -1,4 +1,4 @@
-# ai-workflow core rules (v0.2)
+# ai-workflow core rules (v0.3)
 
 These rules come from the ai-workflow plugin. They apply in every project; the project's AGENTS.md can override any of them.
 
@@ -9,6 +9,10 @@ These rules come from the ai-workflow plugin. They apply in every project; the p
 - Identifiers, commit messages and code comments are in English. User-facing text uses the product's language.
 - The package manager is the one the lockfile belongs to (`pnpm-lock.yaml` → pnpm, `yarn.lock` → yarn, `package-lock.json` → npm). Managers are never mixed.
 - A functional change (new feature or behavior change, not a bug fix) ships its functional documentation in the same pull request.
+
+## Testing
+
+- Development is test-driven: red, green, refactor. A behavior change (new feature, bug fix) starts with a test that fails for the expected reason, and production code comes after it. A bug fix starts with a test that reproduces the bug. A refactor keeps the existing tests green. Configuration, docs and purely visual styling are exempt.
 
 ## Finding code
 

@@ -27,7 +27,7 @@ No changes in the target → say so and stop.
 
 ## 3. Review
 
-What the review looks for, most important first: bugs and edge cases, security and permissions, broken contracts between modules or with an API, missing or weak tests for changed behavior, and design problems (SOLID, DRY, misplaced responsibilities). The project's own review criteria, when its AGENTS.md points to them, add to this list.
+What the review looks for, most important first: bugs and edge cases, security and permissions, broken contracts between modules or with an API, a behavior change with no test covering it (🟠 at least, since development is test-driven), weak tests, and design problems (SOLID, DRY, misplaced responsibilities). The project's own review criteria, when its AGENTS.md points to them, add to this list.
 
 ### Codex
 
@@ -46,13 +46,13 @@ Start a fresh general-purpose subagent. Its prompt holds only:
 
 - how to get the diff (`git diff`, `git diff --cached`, untracked files, or `git diff <branch>...HEAD`);
 - what the review looks for (above) and the project's criteria, if any;
-- the report format from step 4.
+- to return the raw findings only (severity, `file:line`, problem, why it matters, suggested fix), with no recommendation of which to fix and no message addressed to the user.
 
-Never pass your own opinion of the change: the point is a read that is not anchored on yours.
+Never pass your own opinion of the change: the point is a read that is not anchored on yours. The subagent's findings are input for step 4, not the report itself.
 
 ## 4. Report
 
-Check every finding against the code before showing it. Drop what you cannot confirm and issues that predate the diff. Weigh each finding on its merit: one whose fix would make the design worse is shown with that reasoning, as a point to discuss.
+You write this report, whoever reviewed. Check every finding against the code before showing it. Drop what you cannot confirm and issues that predate the diff. Weigh each finding on its merit: one whose fix would make the design worse is shown with that reasoning, as a point to discuss.
 
 For each finding, numbered:
 
