@@ -45,6 +45,7 @@ Quien no usa Codex no necesita nada más: la skill `review` usa Claude cuando Co
 |---|---|
 | `reviewer` | `auto` (por defecto: Codex si está instalado, si no Claude), `codex` o `claude` |
 | `language` | Idioma de las respuestas, por ejemplo `Spanish (rioplatense, voseo)`. Vacío: el idioma en que escribís |
+| `security` | `auto` (por defecto: instala y mantiene la skill de seguridad de Cloudflare, y las revisiones la usan) u `off` |
 
 Se cambian con `/plugin configure core@ai-workflow`: en un campo de texto el valor se escribe sobre la misma fila y se guarda con "Save configuration". Por CLI: `echo '{"language":"Spanish"}' | claude plugin configure core@ai-workflow --values-stdin`. En los dos casos, reiniciá la sesión.
 
@@ -62,6 +63,16 @@ Se cambian con `/plugin configure core@ai-workflow`: en un campo de texto el val
 ### Agentes (solo Claude Code)
 
 `explorer` (ubica código, Codegraph primero) y `researcher` (busca en la documentación). Son de solo lectura y usan un modelo rápido.
+
+## Skill de seguridad (externa)
+
+Las revisiones usan [`security-audit`](https://github.com/cloudflare/security-audit-skill), de Cloudflare (MIT). No está copiada en el plugin, para que siga las actualizaciones de su repo:
+
+- `scripts/security-skill.sh` la clona en `~/.local/share/ai-workflow/security-audit-skill`, la enlaza en `~/.claude/skills/` y `~/.codex/skills/` y la actualiza una vez por día (`git pull --ff-only`). Si ya tenés una skill `security-audit` instalada por tu cuenta, no la pisa.
+- En Claude Code lo corre el hook de inicio de sesión, en segundo plano. Con Codex solo, lo corre `$sync`.
+- `review` y `pr-review` la aplican en modo guía cuando el diff toca autenticación, permisos, aislamiento entre clientes o salas, secretos, entrada no confiable o ejecución de archivos y comandos. Nunca corren la auditoría completa ni generan archivos.
+- La auditoría completa (varias fases y muchos subagentes) se pide a mano: "security audit this codebase". Conviene con perfil `quick` y alcance acotado.
+- Para no usarla: opción `security` en `off`. Estado: `scripts/security-skill.sh status`.
 
 ## Configuración del proyecto: `ai-workflow.json`
 
@@ -108,6 +119,7 @@ plugins/core/
   skills/task, pr-review, weekly-summary, catch-up/
   agents/                            explorer, researcher
   scripts/aiw_config.py              busca y resuelve ai-workflow.json
+  scripts/security-skill.sh          instala y actualiza la skill de seguridad de Cloudflare
 ```
 
 ## Desarrollo

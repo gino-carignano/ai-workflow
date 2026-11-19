@@ -129,6 +129,8 @@ Pick the reviewer as the `review` skill does (configured `reviewer`, else Codex 
 - **Codex**: `codex exec` with a read-only sandbox, stdin closed and a prompt that asks for a correctness review of `gh pr diff <N> -R <owner>/<repo>`, returning raw findings (severity, file, line in the new version, problem, why, fix).
 - **Claude**: the `code-review` skill with `<N> medium` when it is available (never `--comment` or `--fix`); otherwise a fresh subagent with the same prompt as Codex.
 
+Add the security pass of the `review` skill when the PR touches authentication, permissions, tenant isolation, secrets, untrusted input, or file and command execution: the reviewer applies the `security-audit` skill in guidance mode to those files.
+
 Treat what it returns as candidate findings and verify each one against the code.
 
 ### 5. Project checklist and verification

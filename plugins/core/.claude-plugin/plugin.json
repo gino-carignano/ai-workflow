@@ -22,6 +22,16 @@
       "title": "Reply language",
       "description": "Language Claude and Codex reply in, e.g. Spanish (rioplatense, voseo). Empty: the language you write in.",
       "default": ""
+    },
+    "security": {
+      "type": "string",
+      "title": "Security skill",
+      "description": "auto: install and keep Cloudflare's security-audit skill current, and use it in reviews. off: never install it.",
+      "default": "auto",
+      "options": [
+        "auto",
+        "off"
+      ]
     }
   }
 }

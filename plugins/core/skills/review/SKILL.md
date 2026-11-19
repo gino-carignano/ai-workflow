@@ -29,6 +29,10 @@ No changes in the target → say so and stop.
 
 What the review looks for, most important first: bugs and edge cases, security and permissions, broken contracts between modules or with an API, a behavior change with no test covering it (🟠 at least, since development is test-driven), weak tests, and design problems (SOLID, DRY, misplaced responsibilities). The project's own review criteria, when its AGENTS.md points to them, add to this list.
 
+**Security.** When the diff touches authentication, permissions, tenant or sala isolation, secrets, untrusted input parsing, or file and command execution, the reviewer also applies the `security-audit` skill to those files in its **guidance mode**: no full audit, no output files. Say so in the reviewer's prompt. Skip it when the security option is `off` (configured: `${user_config.security}`) or the skill is not installed; `security-skill.sh status`, in the plugin's `scripts` folder, tells which.
+
+Report everything in one pass, suggestions included: a later round only looks at what changed, so a finding left out now comes back as a new one. A weak test includes an assertion that would pass with a broken implementation (for example, one that compares a generic exception message instead of the real error text and field).
+
 ### Codex
 
 From the repository root, with stdin closed so it never waits for input:
@@ -67,7 +71,13 @@ Say which reviewer ran. Change no code yet: ask the user which findings to fix (
 
 Only the findings the user approved. A finding that changes behavior gets a regression test first: write it, run it, and confirm it fails for the expected reason; then fix and confirm it passes. A finding that does not change behavior (naming, structure, docs) is fixed directly. Then run the focused tests and the project's checks (lint, types) for the files touched.
 
-- **Codex reviewed:** Codex fixes too, in the background, with a prompt holding the approved findings exactly as reported, the test-first rule above, and "do not commit, push or open pull requests":
+A fix is a change too, and it must not leave work for the next round. Before calling a fix done:
+
+- **Its impact:** when the fix changes behavior (the order of validations, a message or its field, who is accepted or rejected, a state), check who else goes through that path: other roles and users, other callers, other states. Decide the behavior for each one and cover the ones that changed with a test.
+- **The contract:** update the spec scenarios, the endpoint docs and the notes for other teams that describe that behavior, in the same fix.
+- **The fix's own diff:** review it with the same criteria as step 3 before reporting. Report a problem the fix introduced now; don't leave it for the next review.
+
+- **Codex reviewed:** Codex fixes too, in the background, with a prompt holding the approved findings exactly as reported, the test-first rule and the three checks above, and "do not commit, push or open pull requests":
 
   ```bash
   "<codex path>" exec -C <repo root> -s workspace-write -c approval_policy="never" -o "<tmp dir>/codex-fix.md" - < "<tmp dir>/codex-fix-prompt.md" > "<tmp dir>/codex-fix.log" 2>&1

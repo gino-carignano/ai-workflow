@@ -16,3 +16,7 @@ Report the script's result in one line:
 - `ok: up to date`: nothing changed.
 - `stale` (with `--check`): the block is outdated; offer to run the sync.
 - `skip`: Codex is not set up on this machine, nothing to do.
+
+## Security skill
+
+Codex without Claude Code also misses the session hook that installs Cloudflare's `security-audit` skill. After the rules, run `security-skill.sh ensure` from the plugin's `scripts` folder (it clones the skill once, links it into `~/.codex/skills` and `~/.claude/skills`, and updates it at most once a day), then `security-skill.sh status`, and report its one-line result. It needs the network; when the sandbox blocks it, ask the user to approve the command.
