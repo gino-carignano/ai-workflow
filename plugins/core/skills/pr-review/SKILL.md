@@ -36,13 +36,24 @@ Which repository the PR belongs to (numbers repeat across repositories; within o
 
 Every `gh` call names the repository (`-R <owner>/<repo>`, `repos/<owner>/<repo>/…`), so the skill works from any folder. Below, `<repo>` is the PR's repository and `<path>` its local folder.
 
+## Shared criteria
+
+This review uses the same criteria and procedure as `review` and as development itself, from the plugin's `references` folder (`<this skill's folder>/../../references/`). Read both before step 1:
+
+- `quality-criteria.md`: what is checked, severity and budget, the finding format, later rounds.
+- `review-procedure.md`: picking and running the reviewer.
+
+Options: reviewer `${user_config.reviewer}`, security `${user_config.security}`. An empty value or an unexpanded placeholder means `auto`.
+
+What this review adds to `review` is only what a local review cannot see: the task's acceptance criteria, the functional source, the impact on the project's other repositories and CI.
+
 ## Hard rules
 
 - Never post anything without showing the findings first and getting an explicit "sí" / "yes", even when `--comment` was passed.
 - Post as `COMMENT`. Never approve, request changes or merge on your own initiative: see "Approve and merge".
 - Read-only on the repositories: do not edit files, stage, commit, switch branches or check out the PR in the user's working tree. Do not move project cards.
 - Leave no traces. Read PR code with `gh pr diff` / `gh api`. If a step creates a worktree, a local branch or a ref (`--verify`, a `git fetch origin pull/<N>/head:…`), remove it at the end (`git worktree remove`, `git branch -D`, `git update-ref -d`), after checking the worktree has no changes of its own, and tell the user what you removed.
-- Findings are anchored to changed lines and verified by reading the code. Drop what you can't confirm, or downgrade it to 🟡.
+- Findings are anchored to changed lines, verified by reading the code, and follow `quality-criteria.md` sections 4 and 5: severity and budget (at most three 🟡), the complete fix and its impact, one finding per root cause.
 - Quality over rules: a criterion whose fix would make the design worse is raised as a point to discuss, not as a defect.
 
 ## Steps
@@ -56,7 +67,7 @@ gh pr diff <N> -R <owner>/<repo>
 
 Stop if the PR is closed or merged. If it is a draft, ask whether to continue.
 
-Read the repository's review criteria first: the `reviewCriteria` files of `<repo>` (relative to `<path>`), or the files its `AGENTS.md` points to. They hold the criteria, the severity scale, what not to comment and the comment templates. When there are none, use the defaults at the end of this file.
+Read the repository's review criteria: the `reviewCriteria` files of `<repo>` (relative to `<path>`), or the files its `AGENTS.md` points to. They add the project's checklist, what not to comment and the comment templates to `quality-criteria.md`. When they define a severity scale, the budget and the finding format of `quality-criteria.md` still apply. When there are none, use the templates at the end of this file.
 
 Check for a previous AI review (its summary ends with "Revisión asistida por IA"):
 
@@ -122,16 +133,11 @@ Use whichever exist:
 
 Only when the config lists more than one repository. For every route, request or response shape, event or shared type the PR changes, look for its use in the other repositories: Codegraph or `grep -rn` in their local `path`, or `gh search code "<route>" --repo <owner>/<other>`. Record which modules or screens depend on it. A contract change something depends on, with no note in the PR, spec or docs, is a finding. If nothing uses it, say so in the summary.
 
-### 4. Correctness pass
+### 4. Code pass
 
-Pick the reviewer as the `review` skill does (configured `reviewer`, else Codex when installed, else Claude), and give it the PR's diff, not the local working tree:
+Follow `review-procedure.md`, with the PR's diff as the change (`gh pr diff <N> -R <owner>/<repo>`, not the local working tree) and the criteria files of `<repo>` with absolute paths. Run the reviewer from `<path>` so it can read the surrounding code; it reads the PR's code through the diff, and the base version of everything else.
 
-- **Codex**: `codex exec` with a read-only sandbox, stdin closed and a prompt that asks for a correctness review of `gh pr diff <N> -R <owner>/<repo>`, returning raw findings (severity, file, line in the new version, problem, why, fix).
-- **Claude**: the `code-review` skill with `<N> medium` when it is available (never `--comment` or `--fix`); otherwise a fresh subagent with the same prompt as Codex.
-
-Add the security pass of the `review` skill when the PR touches authentication, permissions, tenant isolation, secrets, untrusted input, or file and command execution: the reviewer applies the `security-audit` skill in guidance mode to those files.
-
-Treat what it returns as candidate findings and verify each one against the code.
+Its output is candidate findings: verify and complete them as the procedure says.
 
 ### 5. Project checklist and verification
 
@@ -156,19 +162,18 @@ Run the repository's own scripts (build, lint, tests related to the changed file
 
 ### 6. Consolidate
 
-- Merge the candidates from steps 3 to 5 and drop duplicates.
-- Apply the criteria's "what not to comment".
+- Merge the candidates from steps 3 to 5, and merge those with the same root cause into one finding.
+- Apply the repository's "what not to comment" and `quality-criteria.md` section 4: what is never a finding, and at most three 🟡, the ones with the largest payoff.
 - Skip findings already raised: `gh api repos/<owner>/<repo>/pulls/<N>/comments --paginate --jq '.[] | {path, line, body}'`.
-- Grade each finding 🔴 / 🟠 / 🟡 with the criteria's scale.
-- For each one keep: file, line in the new version, severity, one-line summary, why, suggested fix, and the criterion it comes from.
+- Each finding follows `quality-criteria.md` section 5. For 🔴 and 🟠, the fix's impact includes the other repositories (step 3b): a fix that changes a contract names the screens or modules it reaches.
 
 ### 7. Preview
 
 In the user's language:
 
 1. The summary block (template from the criteria).
-2. A table of 🔴 and 🟠 findings: severity, `file:line`, summary, criterion.
-3. The 🟡 suggestions as a short list.
+2. A table of 🔴 and 🟠 findings: severity, `file:line`, summary, criterion. Under it, each one's complete fix and its impact.
+3. The 🟡 suggestions as a short list (three at most).
 4. What would be posted: the number of inline comments plus one summary review.
 
 With `--comment`, end by asking "¿Publico esta revisión en <repo>#<N>?". Without it, say it can be rerun with `--comment`.
@@ -235,7 +240,12 @@ AI comments carry `🤖 Generado por IA` or belong to a review with the AI foote
 
 ### F3. Review only what's new
 
-Steps 4 and 5 on the incremental changes, keeping only candidates in files or lines the new commits touched, plus the callers of changed code. Re-evaluate the acceptance criteria. Don't comment again on a line already tracked in F2.
+Steps 4 and 5 on the incremental changes, as a later round (`quality-criteria.md` section 6, which the reviewer prompt names):
+
+- New findings only on lines the new commits added or changed, and only 🔴 or 🟠. A new 🟡 only when a fix introduced it.
+- A fix that broke something its impact should have covered is that finding, ◐ partly fixed, not a new one.
+- A problem on lines the previous review already saw is not a new finding. If it is 🔴, mention it once in the summary as missed by the previous review.
+- Re-evaluate the acceptance criteria. Don't comment again on a line already tracked in F2.
 
 ### F4. Preview
 
@@ -253,9 +263,9 @@ The follow-up summary, a table of the previous findings with their new status an
 2. One follow-up review (`COMMENT`, `commit_id` = current head) with the summary and the new 🔴/🟠 inline.
 3. Don't resolve threads unless the user asks.
 
-## Defaults when the repository has no review criteria
+## Templates when the repository has no review criteria
 
-- Severity: 🔴 breaks behavior, security or data, or misses an acceptance criterion in scope · 🟠 risk, missing test for changed behavior, contract change without note, clear design problem · 🟡 suggestion.
-- Don't comment: style a linter or formatter covers, personal preferences, code the PR didn't touch, anything listed as a non-goal.
+Severity, budget and what is never a finding come from `quality-criteria.md`.
+
 - Summary: one line verdict, the acceptance criteria table, the counts per severity, the 🟡 list, the checks that ran and those that didn't, then `---` and `<sub>Revisión asistida por IA</sub>`.
-- Inline: `**<severity> <summary>**`, why it matters, the suggested fix, then `<sub>🤖 Generado por IA</sub>`.
+- Inline: `**<severity> <summary>**`, why it matters and the case that triggers it, the complete fix, its impact, then `<sub>🤖 Generado por IA</sub>`.

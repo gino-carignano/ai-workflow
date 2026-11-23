@@ -1,4 +1,4 @@
-# ai-workflow core rules (v0.3)
+# ai-workflow core rules (v0.4)
 
 These rules come from the ai-workflow plugin. They apply in every project; the project's AGENTS.md can override any of them.
 
@@ -13,6 +13,13 @@ These rules come from the ai-workflow plugin. They apply in every project; the p
 ## Testing
 
 - Development is test-driven: red, green, refactor. A behavior change (new feature, bug fix) starts with a test that fails for the expected reason, and production code comes after it. A bug fix starts with a test that reproduces the bug. A refactor keeps the existing tests green. Configuration, docs and purely visual styling are exempt.
+
+## Definition of done
+
+- One set of quality criteria governs building and reviewing a change: the repository's review criteria (its `reviewCriteria` in `ai-workflow.json`, or what its AGENTS.md points to) plus the plugin's quality criteria file, named at the end of these rules. They are read before implementing and checked again before calling the work done, so a review confirms the work instead of discovering it.
+- Before implementing an operation, its edge cases are listed: the states of the entities it touches, every role that reaches it (including roles with several permissions), the real shapes of its data, concurrent operations, and what the user sees while loading, on error and after a write. Each case becomes a spec scenario and a failing test, or is written down as not applicable with the reason.
+- Before adding a helper, constant, label, hook or service, look for an existing one and reuse or extend it.
+- Before a pull request, the whole branch goes through the `review` skill against its base, which applies the same criteria as the pull request review.
 
 ## Finding code
 

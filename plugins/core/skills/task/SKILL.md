@@ -16,7 +16,9 @@ This skill does not write code, create OpenSpec changes or create branches.
 python3 -I <this skill's folder>/../../scripts/aiw_config.py
 ```
 
-It returns the project's `root`, its GitHub `owner` and `repos` (each with its local `path`), the `branchIssue` patterns, the `briefs` folder and the optional `functionalCheck` and `github.storyRepo`. Every path below is relative to `root`. Also read the project's `AGENTS.md` (and each repository's, for the repositories in scope): it says where the docs live and the project's conventions for issues, branches and OpenSpec.
+It returns the project's `root`, its GitHub `owner` and `repos` (each with its local `path` and `reviewCriteria`), the `branchIssue` patterns, the `briefs` folder and the optional `functionalCheck` and `github.storyRepo`. Every path below is relative to `root`. Also read the project's `AGENTS.md` (and each repository's, for the repositories in scope): it says where the docs live and the project's conventions for issues, branches and OpenSpec.
+
+Read `<this skill's folder>/../../references/quality-criteria.md`: the brief plans the work against the same criteria the reviews will apply.
 
 ## 1. Resolve the task
 
@@ -65,9 +67,15 @@ Follow the project's guidance on where things live (its `AGENTS.md`). Budget:
 
 Only when the configuration names a `functionalCheck` skill: run that skill's check procedure on the issue and record its verdict and differences. It outranks the issue on what the system must do, and it does not count against the budget above. Also list current code or specs that contradict it.
 
+### 4c. Edge cases and applicable criteria
+
+- Build the edge-case matrix of `quality-criteria.md` section 3 for each operation the task adds or alters, from the states, roles and data you found in step 4. Each row gets its expected behavior and its source (functional check, spec, task); a row nobody defines goes to "Dudas y riesgos".
+- From the `reviewCriteria` of each repository in scope, list only the lines this task can break (for example "every query filters by sala", "a mutation invalidates the queries it makes stale"). Read the headings and grep; do not paste the documents.
+- Existing helpers, constants, labels or hooks the task should reuse, found with the step 4 query, go in "Dónde cambiar".
+
 ## 5. Write the brief
 
-In the user's language, with identifiers, paths and messages verbatim. Paths relative to `root`, with lines. About 80 lines at most. Drop a section that does not apply.
+In the user's language, with identifiers, paths and messages verbatim. Paths relative to `root`, with lines. About 100 lines at most. Drop a section that does not apply.
 
 ```markdown
 # <repo>#<n> · <title>
@@ -90,15 +98,24 @@ Issue: <url> · actualizado: <updatedAt> · alcance: <repos> · padre: <repo>#<n
 | Endpoint | Permiso | Body / query | Respuesta | Errores | Estado |
 Fuente: `file:line`. Diferencias: …
 
+## Casos borde
+| Operación | Caso (estado · rol · dato · concurrencia · UI) | Comportamiento esperado | Fuente | Test |
+Solo las combinaciones que pueden pasar. "No aplica" lleva el porqué.
+
+## Criterios de review que aplican
+- <repo>: las reglas de sus criterios que esta tarea puede romper, una por línea
+
 ## Dónde cambiar
 ### <repo>
 - `path:line`: qué y por qué
+- Reutilizar: helpers, constantes, labels o hooks existentes
 
 ## Cómo
-- OpenSpec: hace falta o no y por qué, según la guía de cada repo. Id del change: `<slug>`, el mismo en cada repo.
+- OpenSpec: hace falta o no y por qué, según la guía de cada repo. Id del change: `<slug>`, el mismo en cada repo. Cada fila de "Casos borde" pasa a un escenario de la spec y a una tarea RED de `tasks.md`.
 - Rama: según la convención del proyecto.
-- Tests (TDD): los que se escriben primero y deben fallar, con archivo y comportamiento.
+- Tests (TDD): los que se escriben primero y deben fallar, con archivo y comportamiento, incluidas las filas de "Casos borde".
 - Docs funcionales: dónde van, si es funcionalidad nueva o cambio de comportamiento.
+- Antes del PR: `review --base <rama base>`, que revisa la rama completa con los mismos criterios que el PR review.
 
 ## Dudas y riesgos
 - Cada una es una pregunta para el usuario, o "ninguna".
@@ -115,7 +132,7 @@ Show the brief's path, the scope, the functional verdict (if any) and the open q
 
 If the functional verdict is not ALINEADA, the next step is to settle the task or the functional source, not a change: show the drafted message and do not suggest a proposal. Once the user says how it was resolved, record it in the brief.
 
-Otherwise, suggest the next step without running it: an OpenSpec change in each repository in scope, using that repository's OpenSpec workflow (the project's `AGENTS.md` says how to invoke it). When the task spans repositories, the change in the repository that owns the contract goes first. A bug where the code contradicts an existing spec is fixed directly, test first.
+Otherwise, suggest the next step without running it: an OpenSpec change in each repository in scope, using that repository's OpenSpec workflow (the project's `AGENTS.md` says how to invoke it), whose specs and `tasks.md` carry the rows of "Casos borde". When the task spans repositories, the change in the repository that owns the contract goes first. A bug where the code contradicts an existing spec is fixed directly, test first.
 
 ## Keeping the brief current
 
