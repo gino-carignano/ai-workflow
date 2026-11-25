@@ -1,7 +1,7 @@
 ---
 name: task
 description: Build the context brief for a task before any code is written. Reads the GitHub issue, decides which of the project's repositories it touches, pulls only the matching docs, specs and code, runs the project's functional check when it has one, and writes a one-page brief for the user to approve. The brief also keeps the task's state, so another agent can resume it. Use when the user starts a task, fix or feature by issue (`/task backend#719`, `/task 123`, an issue URL) or by description, or asks to resume one.
-argument-hint: <repo>#<n> | <issue URL> | <n> | <description>
+argument-hint: <repo>#<n> | <issue URL> | <n> | <description> [--auto]
 ---
 
 # Task brief
@@ -9,6 +9,8 @@ argument-hint: <repo>#<n> | <issue URL> | <n> | <description>
 Start every task from a short brief the user has checked, not from open exploration. The context is gathered once, here, so later steps (OpenSpec, apply, fix) read the brief instead of rediscovering it.
 
 This skill does not write code, create OpenSpec changes or create branches.
+
+`--auto` is for the `deliver` orchestrator: the brief is written the same way, nothing is asked, and step 6 returns the outcome instead of waiting. Anything that would be a question to the user goes to "Dudas y riesgos", which stops the delivery.
 
 ## 0. Load the project configuration
 
@@ -128,7 +130,9 @@ Solo las combinaciones que pueden pasar. "No aplica" lleva el porqué.
 
 ## 6. Stop
 
-Show the brief's path, the scope, the functional verdict (if any) and the open questions, then stop and wait.
+With `--auto`, don't wait. Return the brief's path, the scope, the functional verdict and the open questions, and one outcome: **ready** when the verdict is ALINEADA (or there is no functional check) and "Dudas y riesgos" says "ninguna"; **blocked** otherwise, with the drafted message for whoever settles it. Record the outcome in "Estado".
+
+Without `--auto`: show the brief's path, the scope, the functional verdict (if any) and the open questions, then stop and wait.
 
 If the functional verdict is not ALINEADA, the next step is to settle the task or the functional source, not a change: show the drafted message and do not suggest a proposal. Once the user says how it was resolved, record it in the brief.
 

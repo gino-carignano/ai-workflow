@@ -1,7 +1,7 @@
 ---
 name: pr-review
-description: Review a pull request of any of the project's repositories against its linked task (GitHub issue and parent story, with acceptance criteria), its OpenSpec change or spec, the repository's review criteria and the project's functional source, then show graded findings (🔴/🟠/🟡) and, only after explicit confirmation, post them to GitHub as a COMMENT review. Reports the impact of contract changes on the project's other repositories. When the PR already has an AI review, it runs an incremental follow-up. Approving or merging happens only when the user explicitly asks. Use when the user asks to review, re-review, approve or merge a PR, check a PR against its issue or spec, or leave review comments on it.
-argument-hint: "<repo>#<pr> | <pr URL> | <pr> [--task <repo>#<n>] [--full] [--verify] [--comment]"
+description: Review a pull request of any of the project's repositories against its linked task (GitHub issue and parent story, with acceptance criteria), its OpenSpec change or spec, the repository's review criteria and the project's functional source, verifies the head commit in a clean worktree, gathers evidence (screenshots, endpoint calls) and gives a merge-gate verdict (✅ listo para merge, 👀 revisión humana, ❌ cambios pedidos). Shows graded findings (🔴/🟠/🟡) and the verdict and, only after explicit confirmation, posts them as a COMMENT review plus a verdict label and commit status. Reports the impact of contract changes on the project's other repositories. When the PR already has an AI review, it runs an incremental follow-up. Merging happens only when the user explicitly asks. Use when the user asks to review, re-review, approve, sign off or merge a PR, check a PR against its issue or spec, check whether a PR is ready to merge, or leave review comments on it.
+argument-hint: "<repo>#<pr> | <pr URL> | <pr> [--task <repo>#<n>] [--full] [--no-gate] [--comment] [--auto] [--signoff \"<reason>\"]"
 ---
 
 # PR Review
@@ -9,13 +9,15 @@ argument-hint: "<repo>#<pr> | <pr URL> | <pr> [--task <repo>#<n>] [--full] [--ve
 ## Invocation
 
 ```
-/pr-review <repo>#<N> | <PR URL> | <N> [--task <repo>#<n> | <issue URL>] [--full] [--verify] [--comment]
+/pr-review <repo>#<N> | <PR URL> | <N> [--task <repo>#<n> | <issue URL>] [--full] [--no-gate] [--comment] [--auto] [--signoff "<reason>"]
 ```
 
 - `--task`: the linked task, when the PR doesn't reference it. It takes precedence over step 2.
 - `--full`: a complete review even when a previous AI review exists (see "Follow-up mode").
-- `--verify`: run build, lint and the related tests on the PR head in a temporary worktree (step 5).
+- `--no-gate`: skip the verification, the evidence and the verdict (steps 5b, 5c and 6b): a code review only, with no label or status. `--verify` is the old name of the default and is accepted.
 - `--comment`: post to GitHub after confirmation. Without it, the review is a local preview only.
+- `--auto`: for the `deliver` orchestrator. Implies `--comment` and posts without asking (step 8 and F5), only on a PR that `deliver` opened for the task in course: its branch is the one the task brief's "Estado" records and its author is the authenticated user. Any other PR: refuse and say why. The gate always runs with `--auto`.
+- `--signoff "<reason>"`: turn a 👀 verdict into ✅ after a person looked at it (see "Human sign-off"). No review runs.
 
 ## 0. Load the project and resolve the PR
 
@@ -42,17 +44,21 @@ This review uses the same criteria and procedure as `review` and as development 
 
 - `quality-criteria.md`: what is checked, severity and budget, the finding format, later rounds.
 - `review-procedure.md`: picking and running the reviewer.
+- `merge-gate.md`: the conditions for each verdict, the evidence and the sign-off.
 
 Options: reviewer `${user_config.reviewer}`, security `${user_config.security}`. An empty value or an unexpanded placeholder means `auto`.
 
-What this review adds to `review` is only what a local review cannot see: the task's acceptance criteria, the functional source, the impact on the project's other repositories and CI.
+What this review adds to `review` is what a local review cannot see: the task's acceptance criteria, the functional source, the impact on the project's other repositories, the verification and evidence on the head commit, and the merge-gate verdict.
+
+The gate helper is `<this skill's folder>/../../scripts/merge_gate.py` (below, `merge_gate.py`), run with `python3 -I`.
 
 ## Hard rules
 
-- Never post anything without showing the findings first and getting an explicit "sí" / "yes", even when `--comment` was passed.
-- Post as `COMMENT`. Never approve, request changes or merge on your own initiative: see "Approve and merge".
+- Never post anything without showing the findings first and getting an explicit "sí" / "yes", even when `--comment` was passed. The only exception is `--auto`, on the PRs it accepts.
+- Post as `COMMENT`. The verdict goes out as a label and a commit status (`merge-gate.md`), never as a GitHub approval or request for changes, except an `APPROVE` when the repository's `gate.approve` is `github`. Never merge on your own initiative: see "Approve and merge".
+- The verdict follows `merge-gate.md` to the letter: never a ✅ with a blocking condition failing or a 👀 reason present, never a check counted as passed when it did not run.
 - Read-only on the repositories: do not edit files, stage, commit, switch branches or check out the PR in the user's working tree. Do not move project cards.
-- Leave no traces. Read PR code with `gh pr diff` / `gh api`. If a step creates a worktree, a local branch or a ref (`--verify`, a `git fetch origin pull/<N>/head:…`), remove it at the end (`git worktree remove`, `git branch -D`, `git update-ref -d`), after checking the worktree has no changes of its own, and tell the user what you removed.
+- Leave no traces. Read PR code with `gh pr diff` / `gh api`. If a step creates a worktree, a local branch or a ref (steps 5b and 5c, a `git fetch origin pull/<N>/head:…`), remove it at the end (`git worktree remove`, `git branch -D`, `git update-ref -d`), after checking the worktree has no changes of its own, and tell the user what you removed.
 - Findings are anchored to changed lines, verified by reading the code, and follow `quality-criteria.md` sections 4 and 5: severity and budget (at most three 🟡), the complete fix and its impact, one finding per root cause.
 - Quality over rules: a criterion whose fix would make the design worse is raised as a point to discuss, not as a defect.
 
@@ -63,7 +69,10 @@ What this review adds to `review` is only what a local review cannot see: the ta
 ```bash
 gh pr view <N> -R <owner>/<repo> --json number,title,body,state,isDraft,author,headRefName,baseRefName,headRefOid,files,closingIssuesReferences,url
 gh pr diff <N> -R <owner>/<repo>
+python3 -I merge_gate.py check <repo> <N>
 ```
+
+`check` gives what the verdict needs from the PR's metadata: sensitive paths, dependency changes, size, base, mergeability, whether evidence is needed, and the repository's `verify` commands.
 
 Stop if the PR is closed or merged. If it is a draft, ask whether to continue.
 
@@ -76,7 +85,7 @@ gh api repos/<owner>/<repo>/pulls/<N>/reviews \
   --jq '[.[] | select(.body | contains("Revisión asistida por IA"))] | last | {id, commit_id, submitted_at}'
 ```
 
-If there is one and `--full` was not passed, switch to **Follow-up mode**. Steps 2 and 3 still apply: the task and the spec don't change between commits.
+If there is one and `--full` was not passed, switch to **Follow-up mode**. Either way, the verdict of the previous review is stale once the head moved: steps 5b to 6b run again on the new head. Steps 2 and 3 still apply: the task and the spec don't change between commits.
 
 ### 2. Find the task and its acceptance criteria
 
@@ -145,27 +154,59 @@ Go through every section of the criteria against the diff: acceptance criteria, 
 
 Mark each acceptance criterion: ✅ met · ❌ not met · ❓ can't verify from the code · ↗ out of scope (name the task). Only ❌ on criteria in scope can become findings.
 
-Read CI first: `gh pr checks <N> -R <owner>/<repo>`. Verify locally only when CI is missing or failing:
+Read CI with `gh pr checks <N> -R <owner>/<repo>` and note what it covers. It does not replace step 5b: CI may be off, partial, or on another commit.
 
-- If the current branch of `<path>` equals `headRefName`, run the checks in place.
-- Otherwise, with `--verify`, in a temporary worktree outside the repository:
+### 5b. Verify the head commit
 
-  ```bash
-  git -C <path> fetch origin pull/<N>/head:pr-review-<N>
-  git -C <path> worktree add <scratch dir>/<repo>-pr-<N> pr-review-<N>
-  ```
+Skipped with `--no-gate`. Run every `verify` command from `check` on the head commit, in a temporary worktree outside the repository (never the user's working tree, even when it is on the PR's branch):
 
-  If the PR doesn't touch the manifest or lockfile, link the installed dependencies instead of reinstalling.
-- Otherwise, note in the summary that local verification did not run.
+```bash
+git -C <path> fetch origin pull/<N>/head:pr-review-<N>
+git -C <path> worktree add <scratch dir>/<repo>-pr-<N> pr-review-<N>
+```
 
-Run the repository's own scripts (build, lint, tests related to the changed files) with its package manager, and report only what the PR introduces.
+- Run the commands in order from the worktree, each with its output in a log file under the scratch dir, stdin closed. An install command uses the package manager's offline cache when it can.
+- A command that fails: run it once more alone (flaky tests under load are common). If it still fails, run it on the base in a second worktree (`git -C <path> worktree add <scratch dir>/<repo>-base-<N> origin/<baseRefName>`). Failing on both → pre-existing, listed, not blocking. Failing only on the head → blocking, with the failing test or error and its location.
+- A command that cannot run (missing service, environment) is "no corrió" with the reason, never passed.
+- Commands that touch shared resources (a shared database, remote services) are never in `verify`. If one appears, skip it and say so.
 
+### 5c. Evidence
+
+Skipped with `--no-gate`, or when `check` says `evidenceNeeded` is false. Otherwise run the skill named in `evidence.skill` from the worktree of step 5b, with the PR number, the head commit, the acceptance criteria in scope and the changed files. It returns one artifact per criterion with a visible or callable effect (a screenshot or a request and its response), saved under `evidence.dir`.
+
+Look at every artifact (open each image) and mark its criterion with it: ✅ it shows the criterion working, ❌ it contradicts it, ❓ it can't show it. An ❌ here is a 🔴 finding on that criterion. When the evidence skill can't run, say why; that is a 👀 reason, never a pass.
+
+Remove the worktrees and the `pr-review-<N>` branch at the end (Hard rules).
 ### 6. Consolidate
 
 - Merge the candidates from steps 3 to 5, and merge those with the same root cause into one finding.
 - Apply the repository's "what not to comment" and `quality-criteria.md` section 4: what is never a finding, and at most three 🟡, the ones with the largest payoff.
 - Skip findings already raised: `gh api repos/<owner>/<repo>/pulls/<N>/comments --paginate --jq '.[] | {path, line, body}'`.
 - Each finding follows `quality-criteria.md` section 5. For 🔴 and 🟠, the fix's impact includes the other repositories (step 3b): a fix that changes a contract names the screens or modules it reaches.
+
+### 6b. Verdict
+
+Skipped with `--no-gate`. Apply `merge-gate.md` to everything gathered: section 2 for each blocking condition (met, with its evidence, or failed, with the finding), then section 3 for the 👀 reasons. Write the verdict block for the summary:
+
+```markdown
+### <✅ Listo para merge | 👀 Revisión humana | ❌ Cambios pedidos> · <short sha>
+
+| Condición | Estado | Evidencia |
+|---|---|---|
+| Hallazgos 🔴/🟠 abiertos | ✅ 0 | … |
+| Criterios de aceptación | ✅ 4/4 | tests, capturas |
+| Fuente funcional | ✅ alineada | IDs chequeados |
+| Verificación en el head | ✅ lint, typecheck, tests, build | preexistentes: … |
+| Evidencia | ✅ 3 capturas | links |
+| Tests, contratos, docs, mergeable | ✅ | … |
+
+**Para revisión humana:** <each 👀 reason: what to look at and where> (only for 👀)
+**Para corregir:** <the blocking conditions, pointing to the findings> (only for ❌)
+```
+
+Also the one-line status description (140 characters at most), e.g. `Listo: 0 hallazgos, 4/4 criterios, checks y evidencia OK` or `Revisión humana: migración en src/db/migrations`.
+
+**PR description.** When the description leaves the repository's template sections empty (what changes, how to test it, screenshots), draft them from the task, the diff and the evidence, and include the edit in what would be posted. The author's text is kept; only empty sections are filled.
 
 ### 7. Preview
 
@@ -174,9 +215,10 @@ In the user's language:
 1. The summary block (template from the criteria).
 2. A table of 🔴 and 🟠 findings: severity, `file:line`, summary, criterion. Under it, each one's complete fix and its impact.
 3. The 🟡 suggestions as a short list (three at most).
-4. What would be posted: the number of inline comments plus one summary review.
+4. The verdict block of step 6b.
+5. What would be posted: the number of inline comments plus one summary review, the verdict label and status, the description edit and the evidence push, if any.
 
-With `--comment`, end by asking "¿Publico esta revisión en <repo>#<N>?". Without it, say it can be rerun with `--comment`.
+With `--comment`, end by asking "¿Publico esta revisión y el veredicto en <repo>#<N>?". One yes covers everything listed in point 5. With `--auto`, go straight to step 8. Without it, say it can be rerun with `--comment`.
 
 ### 8. Post (only after confirmation)
 
@@ -195,13 +237,30 @@ gh api repos/<owner>/<repo>/pulls/<N>/reviews --method POST --input <file.json>
 }
 ```
 
-`line` must fall inside a diff hunk of the new file. When GitHub rejects a comment with a 422, move that finding into the summary under "Hallazgos fuera del diff" and retry without it. Then print the review URL.
+`line` must fall inside a diff hunk of the new file. When GitHub rejects a comment with a 422, move that finding into the summary under "Hallazgos fuera del diff" and retry without it. The summary includes the verdict block.
+
+Then, unless `--no-gate`:
+
+1. Evidence, when `evidence.publish` is `branch`: push the artifacts as the evidence skill says, and make sure the summary links them.
+2. The description edit, if any: `gh pr edit <N> -R <owner>/<repo> --body-file <file>`.
+3. The verdict: `python3 -I merge_gate.py publish <repo> <N> <headRefOid> <ready|human|changes> "<status description>"`. It refuses when the head moved since the review: review the new commit instead.
+4. With `approve: github` and a ✅ on a PR whose author is not the authenticated user: `gh pr review <N> -R <owner>/<repo> --approve --body "Merge gate ✅ en <short sha>: ver la revisión."`
+
+Print the review URL and the verdict.
+
+## Human sign-off
+
+`--signoff "<reason>"`, only when the user asks for it on **this** PR:
+
+1. `python3 -I merge_gate.py show <repo> <N>`. Continue only when the status on the current head is `pending` (👀). On ❌, say it needs a fix and a new review. With no status on the head (new commits), say it needs a review first.
+2. Show the 👀 reasons from the last AI review and ask "¿Confirmás que revisaste <reasons> y lo marco listo para merge?".
+3. After a yes: a PR comment `Revisión humana de <user>: <reason>. Merge gate ✅ en <short sha>.` ending with `<sub>🤖 Generado por IA</sub>`, then `merge_gate.py publish <repo> <N> <sha> ready "Listo con revisión humana: <reason>"`.
 
 ## Approve and merge
 
-Only when the user explicitly asks for it on **this** PR. Approving doesn't authorize merging: confirm each one separately.
+Only when the user explicitly asks for it on **this** PR. Approving doesn't authorize merging: confirm each one separately. GitHub rejects approving your own PR: there the merge gate's label and status are the approval.
 
-1. Before approving, say whether the review has open 🔴 findings or ❌ criteria in scope, and ask whether to approve anyway.
+1. Before approving or merging, read the verdict (`merge_gate.py show`). Anything other than ✅ on the current head: say which and ask whether to go ahead anyway.
 2. `gh pr review <N> -R <owner>/<repo> --approve --body "<short reason>"`
 3. Before merging: `gh pr view <N> -R <owner>/<repo> --json mergeable,mergeStateStatus,baseRefName,reviewDecision`. Stop if it is not `MERGEABLE` or the base is not the one the user expects.
 4. Merge with the method the repository's history uses (`--merge`, `--squash` or `--rebase`; ask if unsure), keeping the branch unless the user asks to delete it.
@@ -249,7 +308,7 @@ Steps 4 and 5 on the incremental changes, as a later round (`quality-criteria.md
 
 ### F4. Preview
 
-The follow-up summary, a table of the previous findings with their new status and a one-line reason, the new 🔴/🟠 findings and the 🟡 suggestions, and what would be posted (N thread replies, M new inline comments, one follow-up review). With `--comment`, ask "¿Publico el seguimiento en <repo>#<N>?" and wait for a yes.
+The follow-up summary, a table of the previous findings with their new status and a one-line reason, the new 🔴/🟠 findings and the 🟡 suggestions, the new verdict block (steps 5b to 6b on the new head; previous findings still ❌ or ◐ count as open), and what would be posted (N thread replies, M new inline comments, one follow-up review). With `--comment`, ask "¿Publico el seguimiento en <repo>#<N>?" and wait for a yes. With `--auto`, go straight to F5.
 
 ### F5. Post (only after confirmation)
 
@@ -260,8 +319,9 @@ The follow-up summary, a table of the previous findings with their new status an
    ```
 
    `✅ Resuelto en <sha>. <one line>` · `◐ Resuelto en parte en <sha>: falta <…>` · `❌ Sigue pendiente en <sha>.` · `💬 Tiene sentido, lo damos por cerrado.` Don't reply to an unchanged ❌ more than once across follow-ups.
-2. One follow-up review (`COMMENT`, `commit_id` = current head) with the summary and the new 🔴/🟠 inline.
-3. Don't resolve threads unless the user asks.
+2. One follow-up review (`COMMENT`, `commit_id` = current head) with the summary, the verdict block and the new 🔴/🟠 inline.
+3. The verdict, as in step 8.
+4. Don't resolve threads unless the user asks.
 
 ## Templates when the repository has no review criteria
 

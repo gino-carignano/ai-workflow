@@ -27,8 +27,8 @@ These rules come from the ai-workflow plugin. They apply in every project; the p
 
 ## Git and GitHub
 
-- Actions that publish or change shared state (commit, push, pull request, review, merge, issue edits) happen only after the user approves each one.
-- Order of delivery: commit and push, then the user tests locally, then the pull request, only after the user confirms the local test went well.
+- Actions that publish or change shared state (commit, push, pull request, review, merge, issue edits) happen only after the user approves each one. Launching the `deliver` skill on a task is that approval, given up front, for the actions its documentation lists, only for that task and the issues, branches and pull requests it creates.
+- Order of delivery: commit and push, then the user tests locally, then the pull request, only after the user confirms the local test went well. Inside `deliver`, the merge gate's evidence replaces the local test.
 - A pull request description follows the repository's template (`.github/pull_request_template.md` or `.github/PULL_REQUEST_TEMPLATE/`) when there is one. The pull request is assigned to its author (`gh pr create --assignee @me`).
 
 ## Long-running work

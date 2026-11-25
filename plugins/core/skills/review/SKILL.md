@@ -1,7 +1,7 @@
 ---
 name: review
 description: Independent review of the local changes (uncommitted, or the whole branch against its base) before a commit or pull request, with the same criteria and procedure as pr-review, and optionally fixing the findings the user approves, each with a regression test first. Uses Codex as the reviewer and fixer when it is installed and a fresh Claude subagent otherwise. Use when the user asks to review their changes, the diff, or the work before committing or opening a PR, or to fix review findings.
-argument-hint: "[--base <branch>]"
+argument-hint: "[--base <branch>] [--auto]"
 ---
 
 # Review
@@ -19,6 +19,7 @@ Options: reviewer `${user_config.reviewer}`, security `${user_config.security}`.
 
 - No arguments: uncommitted changes (staged, unstaged and untracked).
 - `--base <branch>`: the whole branch against `<branch>` (`git diff <branch>...HEAD` plus uncommitted changes). Use it before a pull request: it is the same change `pr-review` will see.
+- `--auto`: for the `deliver` orchestrator. Step 4 doesn't ask: step 5 fixes every 🔴 and 🟠, and the 🟡 whose fix doesn't make the design worse. A finding whose fix would make the design worse, or that exceeds the task (`quality-criteria.md` section 5), is not fixed: record it in the brief's "Estado" as discussed, with the reason, so the merge gate shows it to a person.
 
 No changes in the target → say so and stop.
 
@@ -43,7 +44,7 @@ Yourself, not the reviewer:
 
 Numbered findings in the format of `quality-criteria.md` section 5: 🔴 and 🟠 with the complete fix and its impact, then at most three 🟡. Then the brief check: the criteria with their marks and the uncovered edge cases. In a later round, first the status of each previous finding. Say which reviewer ran.
 
-Change no code yet: ask the user which findings to fix (for example "1 y 3", "todos los 🔴").
+Change no code yet: ask the user which findings to fix (for example "1 y 3", "todos los 🔴"). With `--auto`, go on to step 5 with the findings `--auto` selects.
 
 ## 5. Fix the approved findings
 
@@ -66,4 +67,4 @@ Who fixes:
   Add `--skip-git-repo-check` when the root is not a git repository, and `-c sandbox_workspace_write.network_access=true` when the tests need the network (a local database, for example). Check the log a few seconds after starting, then wait for it to finish.
 - **Claude reviewed:** you fix them yourself, with the same rules.
 
-Then read the resulting diff yourself and report: what was fixed, the tests added, the checks that ran and their result. Only claim a check passed when you saw it pass. When there is a task brief, record in its "Estado" the review, its commit and the findings left open. Nothing is committed: commit and push follow the usual approval.
+Then read the resulting diff yourself and report: what was fixed, the tests added, the checks that ran and their result. Only claim a check passed when you saw it pass. When there is a task brief, record in its "Estado" the review, its commit and the findings left open. Nothing is committed: commit and push follow the usual approval. With `--auto`, the orchestrator commits.
