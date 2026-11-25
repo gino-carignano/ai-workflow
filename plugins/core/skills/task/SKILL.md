@@ -54,6 +54,20 @@ For each repository in scope:
 - Branches for the task: `git -C <path> branch -a --list '*<n>-*'`.
 - OpenSpec: `cd <path> && openspec list --json`. Look for a change named in the issue or matching its slug.
 
+**Already done?** An open issue is not proof that the work is pending: pull requests often don't close their issue. Look in every repository of the config, against the up-to-date base branch (`git -C <path> fetch origin <base>`):
+
+```bash
+gh pr list -R <owner>/<repo> --state merged --search "<n>" --json number,title,mergedAt,body
+git -C <path> log origin/<base> --oneline -E --grep='#<n>([^0-9]|$)'
+git -C <path> grep -n -E '#<n>([^0-9]|$)' origin/<base> -- <the repository's test folders>
+```
+
+Keep only real references to this issue (`#<n>` of this repository, or its URL; not another repository's number). Then read the code the hits point to and compare it with each acceptance criterion:
+
+- Every criterion met → verdict **YA RESUELTA**: record the pull requests, commits and tests that prove it, and stop at step 6. The only thing left is closing the issue, which the user decides.
+- Some met → record what is done; the brief plans only the rest.
+- None → continue.
+
 ## 4. Context, with a budget
 
 Follow the project's guidance on where things live (its `AGENTS.md`). Budget:
@@ -130,11 +144,11 @@ Solo las combinaciones que pueden pasar. "No aplica" lleva el porqué.
 
 ## 6. Stop
 
-With `--auto`, don't wait. Return the brief's path, the scope, the functional verdict and the open questions, and one outcome: **ready** when the verdict is ALINEADA (or there is no functional check) and "Dudas y riesgos" says "ninguna"; **blocked** otherwise, with the drafted message for whoever settles it. Record the outcome in "Estado".
+With `--auto`, don't wait. Return the brief's path, the scope, the functional verdict and the open questions, and one outcome: **resolved** when step 3 found the task already done; **ready** when the verdict is ALINEADA (or there is no functional check) and "Dudas y riesgos" says "ninguna"; **blocked** otherwise, with the drafted message for whoever settles it. Record the outcome in "Estado".
 
 Without `--auto`: show the brief's path, the scope, the functional verdict (if any) and the open questions, then stop and wait.
 
-If the functional verdict is not ALINEADA, the next step is to settle the task or the functional source, not a change: show the drafted message and do not suggest a proposal. Once the user says how it was resolved, record it in the brief.
+If step 3 found the task already done, show the evidence and suggest closing the issue (with a comment pointing to it), without doing it. If the functional verdict is not ALINEADA, the next step is to settle the task or the functional source, not a change: show the drafted message and do not suggest a proposal. Once the user says how it was resolved, record it in the brief.
 
 Otherwise, suggest the next step without running it: an OpenSpec change in each repository in scope, using that repository's OpenSpec workflow (the project's `AGENTS.md` says how to invoke it), whose specs and `tasks.md` carry the rows of "Casos borde". When the task spans repositories, the change in the repository that owns the contract goes first. A bug where the code contradicts an existing spec is fixed directly, test first.
 

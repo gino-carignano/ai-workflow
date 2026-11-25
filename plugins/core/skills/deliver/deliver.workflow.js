@@ -41,7 +41,7 @@ const STATUS_SCHEMA = { type: 'object', properties: status, required: ['status',
 const BRIEF_SCHEMA = {
   type: 'object',
   properties: {
-    outcome: { type: 'string', enum: ['ready', 'blocked'] },
+    outcome: { type: 'string', enum: ['ready', 'blocked', 'resolved'], description: 'resolved: the work is already done (task skill step 3)' },
     reason: { type: 'string' },
     briefPath: { type: 'string' },
     verdict: { type: 'string' },
@@ -127,6 +127,9 @@ const brief = await agent(`${PREAMBLE}
 
 Stage: brief. Follow ${SKILLS}/task/SKILL.md with --auto for ${task}. If the brief already exists, bring it up to date as that skill says.
 Then, for resuming, report each repository in scope with the last delivery stage already finished: read the brief's "Estado", the task's branches and worktrees (${root}/.worktrees/<repo>-<n>), the OpenSpec change, and its pull request if any (gh pr list --head <branch>). Order the repositories with the one that owns the contract first.`, { label: 'brief', phase: 'Brief', schema: BRIEF_SCHEMA })
+if (brief && brief.outcome === 'resolved') {
+  return { outcome: 'resolved', stage: 'brief', reason: brief.reason, briefPath: brief.briefPath }
+}
 if (!brief || brief.outcome !== 'ready') {
   return { outcome: 'blocked', stage: 'brief', reason: brief ? brief.reason : 'the brief agent failed', verdict: brief && brief.verdict, doubts: brief ? brief.doubts : [], briefPath: brief && brief.briefPath }
 }

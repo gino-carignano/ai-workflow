@@ -42,6 +42,12 @@ test('stops at the brief when it is not aligned, and runs nothing else', async (
   assert.deepEqual(calls, ['brief'])
 })
 
+test('ends as resolved when the work is already done, and runs nothing else', async () => {
+  const { result, calls } = await run(() => ({ outcome: 'resolved', reason: 'PR #898 mergeado cita la issue', briefPath: 'b', verdict: 'YA RESUELTA', doubts: [], repos: [] }))
+  assert.deepEqual([result.outcome, result.reason], ['resolved', 'PR #898 mergeado cita la issue'])
+  assert.deepEqual(calls, ['brief'])
+})
+
 test('delivers back then front in series, each through every stage', async () => {
   const { result, calls } = await run(label => label === 'brief' ? ready(repo('casino-back'), repo('casino-front')) : happy(label))
   assert.equal(result.outcome, 'delivered')

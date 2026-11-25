@@ -51,10 +51,12 @@ The workflow returns `{ outcome, stage, repo, reason, results }`.
 3. Send a push notification (load `PushNotification` with ToolSearch when it is deferred) in one line: the task and the outcome.
 4. Report to the user:
    - **delivered**: each pull request with its link and verdict. ✅: ready to merge. 👀: the reasons and what to look at, and that `/core:pr-review <repo>#<pr> --signoff "<reason>"` closes it after looking. The findings left as discussed, if any.
+   - **resolved**: the work is already done; the pull requests, commits and tests that prove it, and that the issue can be closed (ask before closing it).
    - **blocked**: the stage, the repository, the reason, and what has to happen for it to go on (for a brief that is not aligned: the drafted message for whoever owns the functional source). Resuming is `/core:deliver <task>` again once it is settled.
 
 ## When it stops
 
+- The task is already done: merged pull requests, commits or tests already cover its acceptance criteria. Open issues are often already resolved.
 - The brief is not aligned with the functional source, or has open questions. This is the only point where definitions are settled: once a task is aligned, anything undefined that shows up later stops it as out of scope, not as a question.
 - The work goes beyond the task: another module, a migration the task doesn't call for, a contract change the story doesn't ask for.
 - The spec critic rejects the change after 2 corrections.
