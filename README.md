@@ -123,6 +123,7 @@ Cada repo suma su parte del merge gate en `repos.<repo>.gate` (ver `references/m
 | `briefs` | Carpeta de los briefs de `task` |
 | `repos.<repo>.path`, `reviewCriteria` | Carpeta local de cada repo y los documentos con sus criterios de review |
 | `functionalCheck` | Skill del proyecto que valida contra la fuente funcional (opcional) |
+| `codex` | Modelo de Codex cuando revisa o corrige (`review`, `pr-review`): `models.standard` (por ejemplo `gpt-6.1-terra`) para lo habitual y `models.deep` (`gpt-6.1-sol`) cuando el diff toca una ruta `sensitive` del gate cuyo motivo está en `deepWhen`, o sus líneas cambiadas coinciden con `deepPatterns` (transacciones, locks). Lo decide `scripts/codex_model.py`. Sin esto, Codex usa el modelo de su `config.toml` |
 | `deliver.models` | Modelo de las etapas de `deliver` que ejecutan un plan ya aprobado (`implement`: preparar una rama apilada, build, abrir el PR, corregir lo del gate), por ejemplo `sonnet`. Brief, spec, crítico, review y gate siguen con el modelo de la sesión. Sin esto, todo usa el de la sesión |
 | `gate` (raíz y por repo) | Merge gate de `pr-review`: `verify` (comandos sobre el head), `sensitive` (rutas que piden revisión humana, con motivo), `evidence` (skill del proyecto que toma capturas o llama endpoints, `when` qué archivos la disparan, `dir`, `publish` `local` o `branch` con `branch`), `maxLines`, `baseBranches`, `labels`, `statusContext` (default `ai/merge-gate`) y `approve` (`label` o `github`). Lo del repo pisa lo de la raíz |
 

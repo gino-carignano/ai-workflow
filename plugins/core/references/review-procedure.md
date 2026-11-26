@@ -10,7 +10,9 @@ The agent that wrote the code never reviews it alone.
 - Otherwise `auto`: run `skills/review/detect-codex.sh` (in the plugin). A path → Codex. Nothing → Claude.
 - `codex` when Codex is not installed: say so and use Claude.
 
-State in one line which reviewer runs and why.
+**Codex model.** When the reviewer is Codex, pipe the change's diff (the same diff the prompt names) into `scripts/codex_model.py <repo>`. It returns the model and the reasons: the deep model for changes that touch the critical paths or patterns of the project's `codex` config (concurrency and database transactions, authentication and permissions, migrations, infrastructure), the standard one for everything else. A null model means the project configures none: Codex uses its own default.
+
+State in one line which reviewer runs, with which model, and why.
 
 ## 2. The prompt
 
@@ -41,8 +43,10 @@ Never add your own opinion of the change: the point is a read that is not anchor
 - **Codex**, from the repository root, read-only, stdin closed, with a long timeout (it can take several minutes):
 
   ```bash
-  "<codex path>" exec -C <repo root> -s read-only -o "<tmp dir>/review.md" - < "<tmp dir>/review-prompt.md" > "<tmp dir>/review.log" 2>&1
+  "<codex path>" exec -C <repo root> -s read-only -m "<model>" -o "<tmp dir>/review.md" - < "<tmp dir>/review-prompt.md" > "<tmp dir>/review.log" 2>&1
   ```
+
+  Leave `-m` out when the model is null.
 
   Add `--skip-git-repo-check` when the root is not a git repository. Check the log a few seconds after starting. When you are Codex yourself, still run it as a separate process: a fresh session is what makes the read independent.
 - **Claude**: a fresh general-purpose subagent with the same prompt.
