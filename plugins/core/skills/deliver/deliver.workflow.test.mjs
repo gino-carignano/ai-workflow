@@ -119,6 +119,23 @@ test('a stacked unit that already has its branch brings in its base before build
   assert.ok(!calls.some(c => c.startsWith('spec')))
 })
 
+test('the build counts what is left with the script, for its own issue', async () => {
+  const { prompts } = await run(label => label === 'brief' ? ready(unit('casino-back', 965)) : happy(label))
+  assert.match(prompts['build:casino-back-965#1'], /python3 -I \/p\/scripts\/tasks_left\.py \/w\/\.worktrees\/casino-back-965\/openspec\/changes\/count\/tasks\.md 965/)
+})
+
+test('worktrees get a database of their own, never the user one', async () => {
+  const stacked = unit('casino-back', 966, { base: '965-x', stackedOn: 0, branch: null, worktree: null })
+  const { prompts } = await run(label => {
+    if (label === 'brief') return ready(unit('casino-back', 965, { issue: null }), stacked)
+    if (label === 'plan') return { ...done, units: [{ issue: 'casino-back#965', branch: '965-x', worktree: 'w' }, { issue: 'casino-back#966', branch: null, worktree: null }] }
+    if (label.startsWith('prepare')) return { ...done, branch: '966-x', worktree: 'w2' }
+    return happy(label)
+  })
+  for (const label of ['plan', 'prepare:casino-back-966']) assert.match(prompts[label], /database of its own/, label)
+  assert.match(prompts['build:casino-back-965#1'], /never the user's database/)
+})
+
 test('corrects the spec when the critic rejects it, and blocks after two corrections', async () => {
   const rejected = () => ({ approved: false, problems: ['falta el escenario del rol sin permiso'] })
   const { result, calls } = await run(label => label === 'brief' ? ready(unit('casino-back', 965)) : happy(label, { 'critic:': rejected }))

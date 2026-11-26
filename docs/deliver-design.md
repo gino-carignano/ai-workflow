@@ -110,6 +110,8 @@ Sigue prohibido: push a `develop`/`main`, mergear, aprobar en GitHub, cerrar iss
 - Un agente que muere sin resultado (límite de uso, la máquina se durmió, error de API) da `interrupted`, no `blocked`: es una pausa que se reanuda desde la caché.
 - La skill copia el script a `<briefs>/.deliver/`, porque el Workflow tool solo carga scripts del workspace y el scratchpad se borra de un día para el otro.
 - `caffeinate -ims` mientras corre: con la pantalla apagada macOS durmió la máquina y pausó el run.
+- Cada worktree usa su propia base (copia el `.env` y apunta a `<base>_<repo>-<n>`, creada, migrada y con seed): los tests de integración del back borran la base contra la que corren, y nunca puede ser la del usuario. En el piloto el agente lo hizo solo; ahora es regla.
+- El build informa las tareas pendientes con `scripts/tasks_left.py` (casillas sin tildar de las secciones de `tasks.md` que nombran la issue de la unidad), no con su propia cuenta: en el piloto la cuenta del agente iba y venía (22, 23, 18, 24…).
 
 ## 7. Plan de implementación
 

@@ -30,7 +30,10 @@ The user launched it and is not watching: never ask the user anything. If you ca
 Launching deliver authorizes, only for this task and only on the issues, branches and pull requests deliver created for it: creating its sub-issues and moving them on the project board, creating its branches, committing and pushing on those branches, opening its pull requests, editing their description and posting their review and merge-gate verdict.
 Still forbidden: pushing to ${base} or the default branch, merging, approving on GitHub, closing issues, the shared-database scripts (dev:, prod:), editing the functional wiki, touching branches or pull requests deliver did not create, force-pushing published commits, --no-verify, and disabling or skipping tests or hooks. If your stage needs one of these, return "blocked".
 
-Work inside the worktree of the delivery unit you are given, never in the user's checkout. Background processes run with stdin closed. Pre-push hooks can run the whole suite for minutes: push with GIT_SSH_COMMAND='ssh -o ServerAliveInterval=30' so the remote does not drop the idle connection. Commit messages are Conventional Commits in English and end with the line "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>". After your stage, update the "Estado" section of the task brief: what is done, decisions, next step.`
+Work inside the worktree of the delivery unit you are given, never in the user's checkout, and never the user's database: in a worktree, every command that writes to a database (integration tests, migrations, seeds) uses the worktree's own database, set in its env file. Background processes run with stdin closed. Pre-push hooks can run the whole suite for minutes: push with GIT_SSH_COMMAND='ssh -o ServerAliveInterval=30' so the remote does not drop the idle connection. Commit messages are Conventional Commits in English and end with the line "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>". After your stage, update the "Estado" section of the task brief: what is done, decisions, next step.`
+
+// Integration tests in some repositories wipe the database they run against: each worktree gets its own.
+const OWN_DATABASE = `If the repository runs with a local env file that git ignores (.env), copy it from the repository's folder into the worktree and point every database it names to a database of its own for this worktree: same server, the name suffixed with the worktree's <repo>-<n> (letters, digits and underscores). Create it, apply the migrations and seed it as the repository's docs say. Reuse it when it already exists.`
 
 const status = {
   status: { type: 'string', enum: ['done', 'blocked'] },
@@ -160,6 +163,7 @@ Stage: plan. Task brief: ${brief.briefPath}. Delivery units: ${JSON.stringify(un
 Follow the project's AGENTS.md "Issues and branches" conventions:
 - Every unit has an issue. When the task is a story and a unit's issue doesn't exist, create it as a sub-issue ([Backend] / [Frontend] title, labels, acceptance criteria as plain bullets), link it to the story, and add it to the project board: the first unit in "In Progress", the rest in "TO DO".
 - For each unit that is not stacked: its branch with gh issue develop <n> --name <branch> --base ${base}, named per the conventions (ASCII only), and its worktree at ${root}/.worktrees/<repo>-<n> (git -C <repo path> fetch origin <branch> && git -C <repo path> worktree add ${root}/.worktrees/<repo>-<n> <branch>). Reuse what already exists.
+- Each worktree gets a database of its own. ${OWN_DATABASE}
 - Stacked units get their branch later, when their turn comes: leave branch and worktree null for them.
 Record the issues, branches and worktrees in the brief's "Estado". Return the units in the same order.`, { label: 'plan', phase: 'Plan', schema: PLAN_SCHEMA })
   if (!plan || plan.status !== 'done') return stop('plan', null, plan)
@@ -184,7 +188,7 @@ for (const unit of units) {
     const prepare = await agent(`${PREAMBLE}
 
 Stage: prepare a stacked unit. Repository ${unit.repo} (${unit.path}), issue ${unit.issue}, stacked on ${below.issue} whose branch ${unit.base} is pushed. Task brief: ${brief.briefPath}.
-If the unit has no branch yet, create it with gh issue develop <n> --name <branch> --base ${unit.base} (named per the conventions, ASCII only) and its worktree at ${root}/.worktrees/<repo>-<n>. If it exists, bring in the latest commits of origin/${unit.base} with a merge (never a rebase of published commits); a conflict you cannot resolve without a decision is "blocked". Record it in the brief's "Estado".`, { label: `prepare:${key}`, phase: 'Plan', schema: PREPARE_SCHEMA })
+If the unit has no branch yet, create it with gh issue develop <n> --name <branch> --base ${unit.base} (named per the conventions, ASCII only) and its worktree at ${root}/.worktrees/<repo>-<n>. If it exists, bring in the latest commits of origin/${unit.base} with a merge (never a rebase of published commits); a conflict you cannot resolve without a decision is "blocked". The worktree gets a database of its own. ${OWN_DATABASE} Record it in the brief's "Estado".`, { label: `prepare:${key}`, phase: 'Plan', schema: PREPARE_SCHEMA })
     if (!prepare || prepare.status !== 'done') return stop('plan', unit, prepare)
     unit.branch = prepare.branch
     unit.worktree = prepare.worktree
@@ -234,6 +238,7 @@ ${critic.problems.map((p, i) => `${i + 1}. ${p}`).join('\n')}`, { label: `spec-f
 
 Stage: build. ${where}
 Implement the next group of unticked tasks${unit.changeId ? ` of this unit's part of openspec/changes/${unit.changeId}/tasks.md` : ''} (one behavior increment: its RED, GREEN and REFACTOR tasks), following the repository's apply workflow (named in the project's AGENTS.md) and strict TDD: the test is written and run and fails for the expected reason before any production code. ${unit.changeId ? '' : 'Without a change, the plan is the brief: a fix starts with the test that reproduces the bug. '}Run the focused and related tests. Tick the tasks, commit the group. Never touch the tasks of other units.
+${unit.changeId ? `"remaining" is exactly what this prints after you tick, never your own count: python3 -I ${plugin}/scripts/tasks_left.py ${unit.worktree}/openspec/changes/${unit.changeId}/tasks.md ${unit.issue.split('#')[1]}` : '"remaining" is the number of acceptance criteria of this unit still without a passing test.'}
 When no task of this unit is left after your group, run every gate.verify command of this repository from ${root}/ai-workflow.json in the worktree and make them pass (a failing behavior gets its test first). A failure that also happens on ${unit.base} is pre-existing: note it in the brief, don't fix it.
 If a RED does not fail for the expected reason, or a GREEN does not pass, after 3 attempts on the same task, return "blocked".`, { label: `build:${key}#${step + 1}`, phase: 'Build', schema: BUILD_SCHEMA })
       if (!build || build.status !== 'done') return stop('build', unit, build)
