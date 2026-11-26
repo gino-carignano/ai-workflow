@@ -6,17 +6,19 @@ const source = readFileSync(new URL('./deliver.workflow.js', import.meta.url), '
 const ARGS = { task: 'casino-back#541', root: '/w', plugin: '/p', base: 'develop' }
 
 // Runs the script the way the Workflow runtime does, with agent() answered by `reply(label, prompt)`.
-async function run(reply) {
+async function run(reply, args = ARGS) {
   const calls = []
   const prompts = {}
+  const options = {}
   const agent = async (prompt, opts) => {
     calls.push(opts.label)
     prompts[opts.label] = prompt
+    options[opts.label] = opts
     return reply(opts.label, prompt)
   }
   const body = new Function('args', 'agent', 'phase', 'log', `return (async () => {${source}})()`)
-  const result = await body(ARGS, agent, () => {}, () => {})
-  return { result, calls, prompts }
+  const result = await body(args, agent, () => {}, () => {})
+  return { result, calls, prompts, options }
 }
 
 const unit = (repo, n, extra = {}) => ({
@@ -134,6 +136,28 @@ test('worktrees get a database of their own, never the user one', async () => {
   })
   for (const label of ['plan', 'prepare:casino-back-966']) assert.match(prompts[label], /database of its own/, label)
   assert.match(prompts['build:casino-back-965#1'], /never the user's database/)
+})
+
+test('the implementing stages run on the configured model and the judging ones keep the session model', async () => {
+  const verdicts = ['changes', 'ready']
+  const stacked = unit('casino-back', 966, { base: '965-x', stackedOn: 0, branch: null, worktree: null })
+  const { options } = await run(label => {
+    if (label === 'brief') return ready(unit('casino-back', 965), stacked)
+    if (label.startsWith('prepare')) return { ...done, branch: '966-x', worktree: 'w2' }
+    if (label === 'gate:casino-back-965#1') return { ...done, verdict: verdicts.shift(), reviewUrl: 'r', toFix: ['x'], forHuman: [] }
+    return happy(label)
+  }, { ...ARGS, models: { implement: 'sonnet' } })
+  for (const label of ['build:casino-back-965#1', 'pr:casino-back-965', 'gate-fix:casino-back-965#1', 'prepare:casino-back-966', 'build:casino-back-966#1']) {
+    assert.equal(options[label].model, 'sonnet', label)
+  }
+  for (const label of ['brief', 'spec:casino-back-965', 'critic:casino-back-965#1', 'review:casino-back-965#1', 'gate:casino-back-965#1']) {
+    assert.equal(options[label].model, undefined, label)
+  }
+})
+
+test('without configured models every stage keeps the session model', async () => {
+  const { options } = await run(label => label === 'brief' ? ready(unit('casino-back', 965)) : happy(label))
+  assert.ok(Object.values(options).every(o => !('model' in o)))
 })
 
 test('corrects the spec when the critic rejects it, and blocks after two corrections', async () => {

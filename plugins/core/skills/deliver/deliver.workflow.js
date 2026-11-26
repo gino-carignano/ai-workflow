@@ -1,7 +1,7 @@
 export const meta = {
   name: 'deliver',
   description: 'Take one refined task from its issue to pull requests with a merge-gate verdict, without stopping unless an exception comes up',
-  whenToUse: 'Launched by the core:deliver skill with { task, root, plugin, base }',
+  whenToUse: 'Launched by the core:deliver skill with { task, root, plugin, base, models }',
   phases: [
     { title: 'Brief', detail: 'task --auto: functional check, scope, contract, edge cases' },
     { title: 'Plan', detail: 'sub-issues, branches and worktrees; stacked units when their turn comes' },
@@ -13,7 +13,10 @@ export const meta = {
   ],
 }
 
-const { task, root, plugin, base } = args
+const { task, root, plugin, base, models = {} } = args
+// Judging stages (brief, spec, critic, review, gate) keep the session model; the stages that carry out
+// an approved plan can run on a cheaper one, which also spends less of the usage limit.
+const implementing = models.implement ? { model: models.implement } : {}
 const SKILLS = `${plugin}/skills`
 const STAGES = ['none', 'plan', 'spec', 'build', 'review', 'pr', 'gate']
 const MAX_CRITIC_ROUNDS = 2
@@ -188,7 +191,7 @@ for (const unit of units) {
     const prepare = await agent(`${PREAMBLE}
 
 Stage: prepare a stacked unit. Repository ${unit.repo} (${unit.path}), issue ${unit.issue}, stacked on ${below.issue} whose branch ${unit.base} is pushed. Task brief: ${brief.briefPath}.
-If the unit has no branch yet, create it with gh issue develop <n> --name <branch> --base ${unit.base} (named per the conventions, ASCII only) and its worktree at ${root}/.worktrees/<repo>-<n>. If it exists, bring in the latest commits of origin/${unit.base} with a merge (never a rebase of published commits); a conflict you cannot resolve without a decision is "blocked". The worktree gets a database of its own. ${OWN_DATABASE} Record it in the brief's "Estado".`, { label: `prepare:${key}`, phase: 'Plan', schema: PREPARE_SCHEMA })
+If the unit has no branch yet, create it with gh issue develop <n> --name <branch> --base ${unit.base} (named per the conventions, ASCII only) and its worktree at ${root}/.worktrees/<repo>-<n>. If it exists, bring in the latest commits of origin/${unit.base} with a merge (never a rebase of published commits); a conflict you cannot resolve without a decision is "blocked". The worktree gets a database of its own. ${OWN_DATABASE} Record it in the brief's "Estado".`, { label: `prepare:${key}`, phase: 'Plan', schema: PREPARE_SCHEMA, ...implementing })
     if (!prepare || prepare.status !== 'done') return stop('plan', unit, prepare)
     unit.branch = prepare.branch
     unit.worktree = prepare.worktree
@@ -240,7 +243,7 @@ Stage: build. ${where}
 Implement the next group of unticked tasks${unit.changeId ? ` of this unit's part of openspec/changes/${unit.changeId}/tasks.md` : ''} (one behavior increment: its RED, GREEN and REFACTOR tasks), following the repository's apply workflow (named in the project's AGENTS.md) and strict TDD: the test is written and run and fails for the expected reason before any production code. ${unit.changeId ? '' : 'Without a change, the plan is the brief: a fix starts with the test that reproduces the bug. '}Run the focused and related tests. Tick the tasks, commit the group. Never touch the tasks of other units.
 ${unit.changeId ? `"remaining" is exactly what this prints after you tick, never your own count: python3 -I ${plugin}/scripts/tasks_left.py ${unit.worktree}/openspec/changes/${unit.changeId}/tasks.md ${unit.issue.split('#')[1]}` : '"remaining" is the number of acceptance criteria of this unit still without a passing test.'}
 When no task of this unit is left after your group, run every gate.verify command of this repository from ${root}/ai-workflow.json in the worktree and make them pass (a failing behavior gets its test first). A failure that also happens on ${unit.base} is pre-existing: note it in the brief, don't fix it.
-If a RED does not fail for the expected reason, or a GREEN does not pass, after 3 attempts on the same task, return "blocked".`, { label: `build:${key}#${step + 1}`, phase: 'Build', schema: BUILD_SCHEMA })
+If a RED does not fail for the expected reason, or a GREEN does not pass, after 3 attempts on the same task, return "blocked".`, { label: `build:${key}#${step + 1}`, phase: 'Build', schema: BUILD_SCHEMA, ...implementing })
       if (!build || build.status !== 'done') return stop('build', unit, build)
       log(`${key}: ${build.remaining} tasks left`)
       if (build.remaining === 0) break
@@ -267,7 +270,7 @@ From the worktree, follow ${SKILLS}/review/SKILL.md with --base origin/${unit.ba
     const pr = await agent(`${PREAMBLE}
 
 Stage: pull request. ${where}
-Push the branch (git push -u origin ${unit.branch}; the pre-push hooks run and must pass). If it has no open pull request yet, open one against ${unit.base} with gh pr create --assignee @me: the description follows the repository's pull request template, carries its task line for ${unit.issue}, says what changes, why and how to test it (from the brief), ${below ? `says it is stacked on #${below.pr} and must be merged after it, ` : ''}and ends with "🤖 Generated with [Claude Code](https://claude.com/claude-code)". Leave the screenshots section for the merge gate's evidence. Record the PR in the brief's "Estado".`, { label: `pr:${key}`, phase: 'PR', schema: PR_SCHEMA })
+Push the branch (git push -u origin ${unit.branch}; the pre-push hooks run and must pass). If it has no open pull request yet, open one against ${unit.base} with gh pr create --assignee @me: the description follows the repository's pull request template, carries its task line for ${unit.issue}, says what changes, why and how to test it (from the brief), ${below ? `says it is stacked on #${below.pr} and must be merged after it, ` : ''}and ends with "🤖 Generated with [Claude Code](https://claude.com/claude-code)". Leave the screenshots section for the merge gate's evidence. Record the PR in the brief's "Estado".`, { label: `pr:${key}`, phase: 'PR', schema: PR_SCHEMA, ...implementing })
     if (!pr || pr.status !== 'done' || !pr.pr) return stop('pr', unit, pr)
     result.pr = pr.pr
     result.url = pr.url
@@ -289,7 +292,7 @@ Follow ${SKILLS}/pr-review/SKILL.md for ${unit.repo}#${result.pr} with --auto: r
 Stage: fix the merge gate's findings. ${where}
 The merge gate of ${unit.repo}#${result.pr} (${gate.reviewUrl}) found:
 ${gate.toFix.map((f, i) => `${i + 1}. ${f}`).join('\n')}
-Fix each one as ${SKILLS}/review/SKILL.md step 5 says (a regression test first for behavior, the impact covered, docs updated), run the related tests and the gate.verify commands, commit and push.`, { label: `gate-fix:${key}#${round + 1}`, phase: 'Gate', schema: STATUS_SCHEMA })
+Fix each one as ${SKILLS}/review/SKILL.md step 5 says (a regression test first for behavior, the impact covered, docs updated), run the related tests and the gate.verify commands, commit and push.`, { label: `gate-fix:${key}#${round + 1}`, phase: 'Gate', schema: STATUS_SCHEMA, ...implementing })
     if (!fix || fix.status !== 'done') return stop('gate', unit, fix)
   }
 }

@@ -37,9 +37,9 @@ python3 -I <this skill's folder>/../../scripts/aiw_config.py
 2. **Keep the machine awake.** A run takes hours and a sleeping machine pauses it. On macOS: `caffeinate -ims -t 43200 < /dev/null > /dev/null 2>&1 &` and keep its pid. The display may still turn off; a closed laptop on battery still sleeps, so say so when the user mentions leaving it.
 3. Call the Workflow tool with:
    - `scriptPath`: the copy of step 1
-   - `args`: `{ "task": "<repo>#<n>", "root": "<root>", "plugin": "<this skill's folder>/../..", "base": "<base>" }`
+   - `args`: `{ "task": "<repo>#<n>", "root": "<root>", "plugin": "<this skill's folder>/../..", "base": "<base>", "models": <deliver.models of the config, or {}> }`. `models.implement` (for example `sonnet`) runs the stages that carry out an approved plan (preparing a stacked branch, building, opening the pull request, fixing the gate's findings) on that model; brief, spec, critic, review and gate keep the session model.
 
-To resume a run from this same session that stopped or was cancelled, pass `resumeFromRunId` with its run id (recorded in the lock) and the same `args`: the finished agents come from cache. From another session, launching it again is enough: the brief stage reads the brief's "Estado", the branches and the pull requests, and the script skips the stages already done.
+To resume a run from this same session that stopped or was cancelled, pass `resumeFromRunId` with its run id (recorded in the lock) and the same `args`: the finished agents come from cache, up to the first call whose prompt or options changed. After the script or `models` changed, launch a new run instead: its brief stage finds what is already done and the run starts after it. From another session, launching it again is enough: the brief stage reads the brief's "Estado", the branches and the pull requests, and the script skips the stages already done.
 
 Record the run id, the script copy and the caffeinate pid in the lock. Tell the user, in one short message, that the delivery is running, that `/workflows` shows its progress, and that you will report when it ends. Don't poll it.
 
