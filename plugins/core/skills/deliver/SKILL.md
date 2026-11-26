@@ -1,6 +1,6 @@
 ---
 name: deliver
-description: Deliver one refined task end to end without stopping, from its GitHub issue to pull requests with a merge-gate verdict (✅ listo para merge, or 👀 with exactly what a person must look at). Runs the brief (stops only if the task is not aligned with the functional source or has open questions), sub-issues and branches, the OpenSpec change checked by an independent critic, strict-TDD implementation, independent review and fixes, the pull request and the merge gate with evidence, in its own worktrees. One task at a time; repositories in series. Claude Code only (it runs on the Workflow tool). Use when the user says "comenzá con la 541", "entregá la 541", "deliver <task>" or asks to take a task to PRs on its own, or to resume a delivery that stopped.
+description: Deliver one refined task end to end without stopping, from its GitHub issue to pull requests with a merge-gate verdict (✅ listo para merge, or 👀 with exactly what a person must look at). Runs the brief (stops only if the task is not aligned with the functional source or has open questions), sub-issues and branches, the OpenSpec change checked by an independent critic, strict-TDD implementation, independent review and fixes, the pull request and the merge gate with evidence, in its own worktrees. One pull request per delivery unit: usually one per repository, or several stacked ones when the task splits a repository's work. One task at a time, units in series. Claude Code only (it runs on the Workflow tool). Use when the user says "comenzá con la 541", "entregá la 541", "deliver <task>" or asks to take a task to PRs on its own, or to resume a delivery that stopped.
 argument-hint: "<repo>#<n> | <issue URL> | <n>"
 ---
 
@@ -33,26 +33,28 @@ python3 -I <this skill's folder>/../../scripts/aiw_config.py
 
 ## 2. Launch the workflow
 
-Call the Workflow tool with:
+1. **A durable copy of the script.** The Workflow tool only loads scripts from the working directory or the directories added to the session, and a session's scratchpad can be wiped overnight. Copy `<this skill's folder>/deliver.workflow.js` to `<root>/<briefs>/.deliver/deliver.workflow.js` (overwrite it on a new delivery, keep it while one is being resumed) and read it once so the tool can load it.
+2. **Keep the machine awake.** A run takes hours and a sleeping machine pauses it. On macOS: `caffeinate -ims -t 43200 < /dev/null > /dev/null 2>&1 &` and keep its pid. The display may still turn off; a closed laptop on battery still sleeps, so say so when the user mentions leaving it.
+3. Call the Workflow tool with:
+   - `scriptPath`: the copy of step 1
+   - `args`: `{ "task": "<repo>#<n>", "root": "<root>", "plugin": "<this skill's folder>/../..", "base": "<base>" }`
 
-- `scriptPath`: `<this skill's folder>/deliver.workflow.js`
-- `args`: `{ "task": "<repo>#<n>", "root": "<root>", "plugin": "<this skill's folder>/../..", "base": "<base>" }`
+To resume a run from this same session that stopped or was cancelled, pass `resumeFromRunId` with its run id (recorded in the lock) and the same `args`: the finished agents come from cache. From another session, launching it again is enough: the brief stage reads the brief's "Estado", the branches and the pull requests, and the script skips the stages already done.
 
-To resume a run from this same session that stopped or was cancelled, pass `resumeFromRunId` with its run id (recorded in the lock). From another session, launching it again is enough: the brief stage reads the brief's "Estado", the branches and the pull requests and the script skips the stages already done.
-
-Record the run id in the lock. Tell the user, in one short message, that the delivery is running, that `/workflows` shows its progress, and that you will report when it ends. Don't poll it.
+Record the run id, the script copy and the caffeinate pid in the lock. Tell the user, in one short message, that the delivery is running, that `/workflows` shows its progress, and that you will report when it ends. Don't poll it.
 
 ## 3. When it ends
 
-The workflow returns `{ outcome, stage, repo, reason, results }`.
+The workflow returns `{ outcome, stage, unit, reason, results }`. Each result is one delivery unit: its repository, issue, base, pull request and verdict.
 
-1. Remove the lock (keep it if `outcome` is `blocked`, so the resume is detected).
+1. Stop caffeinate (`kill <pid>`). Remove the lock, except on `blocked` or `interrupted`, so the resume is detected.
 2. Update the brief's "Estado" with the outcome.
 3. Send a push notification (load `PushNotification` with ToolSearch when it is deferred) in one line: the task and the outcome.
 4. Report to the user:
    - **delivered**: each pull request with its link and verdict. ✅: ready to merge. 👀: the reasons and what to look at, and that `/core:pr-review <repo>#<pr> --signoff "<reason>"` closes it after looking. The findings left as discussed, if any.
    - **resolved**: the work is already done; the pull requests, commits and tests that prove it, and that the issue can be closed (ask before closing it).
-   - **blocked**: the stage, the repository, the reason, and what has to happen for it to go on (for a brief that is not aligned: the drafted message for whoever owns the functional source). Resuming is `/core:deliver <task>` again once it is settled.
+   - **interrupted**: an agent stopped without a result. The task notification's failures say why. A usage limit, the machine going to sleep or a transient API error is a pause, not a problem with the work: say when the limit resets, and resume with `resumeFromRunId` (step 2) once it does, or right away for the other two. Any other cause, report it as blocked.
+   - **blocked**: the stage, the unit, the reason, and what has to happen for it to go on (for a brief that is not aligned: the drafted message for whoever owns the functional source). Resuming is `/core:deliver <task>` again once it is settled.
 
 ## When it stops
 
@@ -63,7 +65,7 @@ The workflow returns `{ outcome, stage, repo, reason, results }`.
 - A RED that doesn't fail for the expected reason, or a GREEN that doesn't pass, after 3 attempts on the same task.
 - The review isn't clean after 3 rounds, or the merge gate is still ❌ after 2 fix rounds.
 - Something forbidden would be needed.
-- An agent dies: it never counts as a pass.
+- An agent dies (usage limit, the machine sleeps, an API error): the run is interrupted, never passed, and resumes from the cache.
 
 ## Cleanup
 

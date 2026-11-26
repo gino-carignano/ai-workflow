@@ -24,7 +24,7 @@ Each condition records its evidence in the verdict comment.
 6. **Tests.** Behavior changes come with tests, fixes with a regression test, no new `.only` / `.skip`, and no test removed or weakened without a reason the pull request states. A violation is already a 🟠 under `quality-criteria.md`.
 7. **Contracts.** No contract change that the project's other repositories use goes unannounced (step 3b of `pr-review`).
 8. **Docs.** A functional change ships its functional documentation.
-9. **Mergeable.** No conflicts with the base, and the base is one of `gate.baseBranches` when the config lists them.
+9. **Mergeable.** No conflicts with the base, and the base is one of `gate.baseBranches` when the config lists them, or the branch of another open pull request (a stacked pull request, merged after the one below it).
 
 ## 3. Reasons for a human (👀)
 

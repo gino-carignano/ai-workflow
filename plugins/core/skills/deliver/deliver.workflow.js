@@ -4,7 +4,7 @@ export const meta = {
   whenToUse: 'Launched by the core:deliver skill with { task, root, plugin, base }',
   phases: [
     { title: 'Brief', detail: 'task --auto: functional check, scope, contract, edge cases' },
-    { title: 'Plan', detail: 'sub-issues, branches and worktrees' },
+    { title: 'Plan', detail: 'sub-issues, branches and worktrees; stacked units when their turn comes' },
     { title: 'Spec', detail: 'OpenSpec change per repository, checked by an independent critic' },
     { title: 'Build', detail: 'tasks.md group by group, strict TDD, one commit per group' },
     { title: 'Review', detail: 'review --base --auto until clean' },
@@ -30,13 +30,31 @@ The user launched it and is not watching: never ask the user anything. If you ca
 Launching deliver authorizes, only for this task and only on the issues, branches and pull requests deliver created for it: creating its sub-issues and moving them on the project board, creating its branches, committing and pushing on those branches, opening its pull requests, editing their description and posting their review and merge-gate verdict.
 Still forbidden: pushing to ${base} or the default branch, merging, approving on GitHub, closing issues, the shared-database scripts (dev:, prod:), editing the functional wiki, touching branches or pull requests deliver did not create, force-pushing published commits, --no-verify, and disabling or skipping tests or hooks. If your stage needs one of these, return "blocked".
 
-Work inside the task's worktree for each repository, never in the user's checkout. Background processes run with stdin closed. Pre-push hooks can run the whole suite for minutes: push with GIT_SSH_COMMAND='ssh -o ServerAliveInterval=30' so the remote does not drop the idle connection. Commit messages are Conventional Commits in English and end with the line "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>". After your stage, update the "Estado" section of the task brief: what is done, decisions, next step.`
+Work inside the worktree of the delivery unit you are given, never in the user's checkout. Background processes run with stdin closed. Pre-push hooks can run the whole suite for minutes: push with GIT_SSH_COMMAND='ssh -o ServerAliveInterval=30' so the remote does not drop the idle connection. Commit messages are Conventional Commits in English and end with the line "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>". After your stage, update the "Estado" section of the task brief: what is done, decisions, next step.`
 
 const status = {
   status: { type: 'string', enum: ['done', 'blocked'] },
   reason: { type: 'string', description: 'Why it is blocked, or a one-line summary when done' },
 }
 const STATUS_SCHEMA = { type: 'object', properties: status, required: ['status', 'reason'] }
+
+const UNIT = {
+  type: 'object',
+  properties: {
+    repo: { type: 'string' },
+    path: { type: 'string', description: 'Local folder of the repository' },
+    issue: { type: ['string', 'null'], description: '<repo>#<n> of the issue this unit delivers, once it exists' },
+    base: { type: 'string', description: `Branch its pull request targets: ${base}, or the branch of an earlier unit it is stacked on` },
+    stackedOn: { type: ['integer', 'null'], description: 'Index in this list of the unit it is stacked on, or null' },
+    changeId: { type: ['string', 'null'], description: 'OpenSpec change id, or null when the unit needs no change' },
+    scope: { type: 'string', description: 'What this unit delivers: its acceptance criteria and its part of tasks.md' },
+    branch: { type: ['string', 'null'] },
+    worktree: { type: ['string', 'null'] },
+    stageDone: { type: 'string', enum: STAGES, description: 'Last delivery stage already finished, from the brief Estado, git and gh' },
+    pr: { type: ['integer', 'null'] },
+  },
+  required: ['repo', 'path', 'issue', 'base', 'stackedOn', 'changeId', 'scope', 'branch', 'worktree', 'stageDone', 'pr'],
+}
 
 const BRIEF_SCHEMA = {
   type: 'object',
@@ -46,44 +64,37 @@ const BRIEF_SCHEMA = {
     briefPath: { type: 'string' },
     verdict: { type: 'string' },
     doubts: { type: 'array', items: { type: 'string' } },
-    repos: {
+    units: {
       type: 'array',
-      description: 'Repositories in scope, the one that owns the contract first',
-      items: {
-        type: 'object',
-        properties: {
-          repo: { type: 'string' },
-          path: { type: 'string', description: 'Local folder of the repository' },
-          needsOpenSpec: { type: 'boolean' },
-          issue: { type: ['string', 'null'], description: '<repo>#<n> of the task issue for this repository, if it exists' },
-          branch: { type: ['string', 'null'] },
-          worktree: { type: ['string', 'null'] },
-          stageDone: { type: 'string', enum: STAGES, description: 'Last delivery stage already finished, from the brief Estado, git and gh' },
-          pr: { type: ['integer', 'null'] },
-        },
-        required: ['repo', 'path', 'needsOpenSpec', 'issue', 'branch', 'worktree', 'stageDone', 'pr'],
-      },
+      description: 'Delivery units, one per pull request, in delivery order: the repository that owns the contract first, a stacked unit right after the one it stacks on',
+      items: UNIT,
     },
   },
-  required: ['outcome', 'reason', 'briefPath', 'verdict', 'doubts', 'repos'],
+  required: ['outcome', 'reason', 'briefPath', 'verdict', 'doubts', 'units'],
 }
 
 const PLAN_SCHEMA = {
   type: 'object',
   properties: {
     ...status,
-    repos: {
+    units: {
       type: 'array',
+      description: 'The same units, same order, with their issue; branch and worktree only for units that are not stacked',
       items: {
         type: 'object',
-        properties: { repo: { type: 'string' }, issue: { type: 'string' }, branch: { type: 'string' }, worktree: { type: 'string' } },
-        required: ['repo', 'issue', 'branch', 'worktree'],
+        properties: { issue: { type: 'string' }, branch: { type: ['string', 'null'] }, worktree: { type: ['string', 'null'] } },
+        required: ['issue', 'branch', 'worktree'],
       },
     },
   },
-  required: ['status', 'reason', 'repos'],
+  required: ['status', 'reason', 'units'],
 }
 
+const PREPARE_SCHEMA = {
+  type: 'object',
+  properties: { ...status, branch: { type: ['string', 'null'] }, worktree: { type: ['string', 'null'] } },
+  required: ['status', 'reason', 'branch', 'worktree'],
+}
 const CRITIC_SCHEMA = {
   type: 'object',
   properties: { approved: { type: 'boolean' }, problems: { type: 'array', items: { type: 'string' } } },
@@ -91,7 +102,7 @@ const CRITIC_SCHEMA = {
 }
 const BUILD_SCHEMA = {
   type: 'object',
-  properties: { ...status, remaining: { type: 'integer', description: 'Unticked tasks left in tasks.md' } },
+  properties: { ...status, remaining: { type: 'integer', description: "Unticked tasks left in this unit's part of tasks.md" } },
   required: ['status', 'reason', 'remaining'],
 }
 const REVIEW_SCHEMA = {
@@ -116,115 +127,143 @@ const GATE_SCHEMA = {
   required: ['status', 'reason', 'verdict', 'reviewUrl', 'toFix', 'forHuman'],
 }
 
-const after = (repo, stage) => STAGES.indexOf(repo.stageDone) >= STAGES.indexOf(stage)
+const after = (unit, stage) => STAGES.indexOf(unit.stageDone) >= STAGES.indexOf(stage)
+const keyOf = unit => (unit.issue || unit.repo).replace('#', '-')
 const results = []
-const blocked = (stage, repo, r) => ({
-  outcome: 'blocked', stage, repo: repo && repo.repo, reason: (r && r.reason) || 'the agent did not return a result', results,
-})
+// A null result means the agent died (usage limit, the machine slept, an API error): that is a pause
+// to resume, not a verdict on the work, and it never counts as a pass.
+const stop = (stage, unit, r) => r
+  ? { outcome: 'blocked', stage, unit: unit && keyOf(unit), reason: r.reason, results }
+  : { outcome: 'interrupted', stage, unit: unit && keyOf(unit), reason: 'an agent stopped without a result (usage limit, the machine went to sleep, or an API error); resume the run', results }
 
 phase('Brief')
 const brief = await agent(`${PREAMBLE}
 
 Stage: brief. Follow ${SKILLS}/task/SKILL.md with --auto for ${task}. If the brief already exists, bring it up to date as that skill says.
-Then, for resuming, report each repository in scope with the last delivery stage already finished: read the brief's "Estado", the task's branches and worktrees (${root}/.worktrees/<repo>-<n>), the OpenSpec change, and its pull request if any (gh pr list --head <branch>). Order the repositories with the one that owns the contract first.`, { label: 'brief', phase: 'Brief', schema: BRIEF_SCHEMA })
+Then list the delivery units: one per pull request. Usually one per repository in scope. When the brief splits a repository's work into several sub-issues because one builds on another (stacked pull requests), each is a unit, its base is the branch of the unit it builds on, and the units of one repository share one OpenSpec change whose tasks.md is grouped by unit.
+For resuming, give each unit the last delivery stage already finished: read the brief's "Estado", the task's branches and worktrees (${root}/.worktrees/<repo>-<n>), the OpenSpec change, and the pull request of each branch, if any (gh pr list --head <branch>).`, { label: 'brief', phase: 'Brief', schema: BRIEF_SCHEMA })
 if (brief && brief.outcome === 'resolved') {
   return { outcome: 'resolved', stage: 'brief', reason: brief.reason, briefPath: brief.briefPath }
 }
-if (!brief || brief.outcome !== 'ready') {
-  return { outcome: 'blocked', stage: 'brief', reason: brief ? brief.reason : 'the brief agent failed', verdict: brief && brief.verdict, doubts: brief ? brief.doubts : [], briefPath: brief && brief.briefPath }
+if (!brief) return stop('brief', null, null)
+if (brief.outcome !== 'ready') {
+  return { outcome: 'blocked', stage: 'brief', reason: brief.reason, verdict: brief.verdict, doubts: brief.doubts, briefPath: brief.briefPath }
 }
-log(`Brief ${brief.verdict}: ${brief.repos.map(r => r.repo).join(', ')}`)
+let units = brief.units
+log(`Brief ${brief.verdict}: ${units.length} units`)
 
-let repos = brief.repos
-if (repos.some(r => !after(r, 'plan') || !r.branch || !r.worktree)) {
+if (units.some(u => !u.issue || (u.stackedOn === null && (!u.branch || !u.worktree)))) {
   phase('Plan')
   const plan = await agent(`${PREAMBLE}
 
-Stage: plan. Task brief: ${brief.briefPath}. Repositories in scope: ${JSON.stringify(repos.map(r => ({ repo: r.repo, issue: r.issue, branch: r.branch, worktree: r.worktree })))}.
+Stage: plan. Task brief: ${brief.briefPath}. Delivery units: ${JSON.stringify(units.map(u => ({ repo: u.repo, issue: u.issue, base: u.base, stackedOn: u.stackedOn, scope: u.scope, branch: u.branch, worktree: u.worktree })))}.
 Follow the project's AGENTS.md "Issues and branches" conventions:
-- When the task is a story that needs one issue per repository and they don't exist, create the sub-issues ([Backend] / [Frontend] titles, labels, acceptance criteria as plain bullets), link them as sub-issues of the story, and add them to the project board, the ones being started in "In Progress".
-- Create each missing branch with gh issue develop <n> --name <branch> --base ${base}, named per the conventions (ASCII only).
-- Create a worktree per branch at ${root}/.worktrees/<repo>-<n> (git -C <repo path> fetch origin <branch> && git -C <repo path> worktree add ${root}/.worktrees/<repo>-<n> <branch>). Reuse what already exists.
-Record the issues, branches and worktrees in the brief's "Estado".`, { label: 'plan', phase: 'Plan', schema: PLAN_SCHEMA })
-  if (!plan || plan.status !== 'done') return blocked('plan', null, plan)
-  repos = repos.map(r => {
-    const p = plan.repos.find(x => x.repo === r.repo)
-    return p ? { ...r, issue: p.issue, branch: p.branch, worktree: p.worktree, stageDone: after(r, 'plan') ? r.stageDone : 'plan' } : r
+- Every unit has an issue. When the task is a story and a unit's issue doesn't exist, create it as a sub-issue ([Backend] / [Frontend] title, labels, acceptance criteria as plain bullets), link it to the story, and add it to the project board: the first unit in "In Progress", the rest in "TO DO".
+- For each unit that is not stacked: its branch with gh issue develop <n> --name <branch> --base ${base}, named per the conventions (ASCII only), and its worktree at ${root}/.worktrees/<repo>-<n> (git -C <repo path> fetch origin <branch> && git -C <repo path> worktree add ${root}/.worktrees/<repo>-<n> <branch>). Reuse what already exists.
+- Stacked units get their branch later, when their turn comes: leave branch and worktree null for them.
+Record the issues, branches and worktrees in the brief's "Estado". Return the units in the same order.`, { label: 'plan', phase: 'Plan', schema: PLAN_SCHEMA })
+  if (!plan || plan.status !== 'done') return stop('plan', null, plan)
+  if (plan.units.length !== units.length) return stop('plan', null, { reason: `the plan returned ${plan.units.length} units for ${units.length}` })
+  units = units.map((u, i) => {
+    const p = plan.units[i]
+    const planned = { ...u, issue: p.issue, branch: u.branch || p.branch, worktree: u.worktree || p.worktree }
+    return after(u, 'plan') ? planned : { ...planned, stageDone: 'plan' }
   })
 }
 
-for (const repo of repos) {
-  const where = `Repository ${repo.repo}, worktree ${repo.worktree}, branch ${repo.branch}, task issue ${repo.issue}. Task brief: ${brief.briefPath}.`
-  const result = { repo: repo.repo, pr: repo.pr, url: null, verdict: null, forHuman: [], discussed: [] }
+const specified = new Set(units.filter(u => u.changeId && after(u, 'spec')).map(u => `${u.repo}:${u.changeId}`))
+
+for (const unit of units) {
+  const key = keyOf(unit)
+  const result = { unit: key, repo: unit.repo, issue: unit.issue, base: unit.base, pr: unit.pr, url: null, verdict: null, forHuman: [], discussed: [] }
   results.push(result)
 
-  if (repo.needsOpenSpec && !after(repo, 'spec')) {
+  if (unit.stackedOn !== null && (!after(unit, 'build') || !unit.branch || !unit.worktree)) {
+    phase('Plan')
+    const below = units[unit.stackedOn]
+    const prepare = await agent(`${PREAMBLE}
+
+Stage: prepare a stacked unit. Repository ${unit.repo} (${unit.path}), issue ${unit.issue}, stacked on ${below.issue} whose branch ${unit.base} is pushed. Task brief: ${brief.briefPath}.
+If the unit has no branch yet, create it with gh issue develop <n> --name <branch> --base ${unit.base} (named per the conventions, ASCII only) and its worktree at ${root}/.worktrees/<repo>-<n>. If it exists, bring in the latest commits of origin/${unit.base} with a merge (never a rebase of published commits); a conflict you cannot resolve without a decision is "blocked". Record it in the brief's "Estado".`, { label: `prepare:${key}`, phase: 'Plan', schema: PREPARE_SCHEMA })
+    if (!prepare || prepare.status !== 'done') return stop('plan', unit, prepare)
+    unit.branch = prepare.branch
+    unit.worktree = prepare.worktree
+  }
+
+  const where = `Repository ${unit.repo}, worktree ${unit.worktree}, branch ${unit.branch} (base ${unit.base}), issue ${unit.issue}. This unit delivers: ${unit.scope}. Task brief: ${brief.briefPath}.`
+  const change = unit.changeId && `${unit.repo}:${unit.changeId}`
+
+  if (change && !specified.has(change)) {
     phase('Spec')
+    const sharing = units.filter(u => `${u.repo}:${u.changeId}` === change).map(u => `${u.issue}: ${u.scope}`)
     const spec = await agent(`${PREAMBLE}
 
 Stage: spec. ${where}
-Create the complete OpenSpec change for this repository (proposal, specs, design, tasks), with the workflow the project's AGENTS.md names for it, working in the worktree. The change id is the one the brief's "Cómo" gives, the same in every repository. Every acceptance criterion and every row of the brief's "Casos borde" becomes a spec scenario and a RED task in tasks.md; tasks follow the repository's RED / VERIFY RED / GREEN / VERIFY GREEN / REFACTOR structure and end with the functional docs task when the change is functional. When another repository already has its change for this task, the contract comes from it. Commit the change.`, { label: `spec:${repo.repo}`, phase: 'Spec', schema: STATUS_SCHEMA })
-    if (!spec || spec.status !== 'done') return blocked('spec', repo, spec)
+Create the complete OpenSpec change ${unit.changeId} for this repository (proposal, specs, design, tasks), with the workflow the project's AGENTS.md names for it, working in the worktree. The change id is the same in every repository. Every acceptance criterion and every row of the brief's "Casos borde" becomes a spec scenario and a RED task in tasks.md; tasks follow the repository's RED / VERIFY RED / GREEN / VERIFY GREEN / REFACTOR structure and end with the functional docs task when the change is functional. When another repository already has its change for this task, the contract comes from it.
+${sharing.length > 1 ? `This change is delivered in ${sharing.length} stacked pull requests: group tasks.md in one section per unit, in this order, each with its own functional docs task when it changes behavior:\n${sharing.map(s => `- ${s}`).join('\n')}\n` : ''}Commit the change.`, { label: `spec:${key}`, phase: 'Spec', schema: STATUS_SCHEMA })
+    if (!spec || spec.status !== 'done') return stop('spec', unit, spec)
 
     for (let round = 0; ; round++) {
       const critic = await agent(`You are an independent reviewer of an OpenSpec change. You did not write it. Do not edit anything.
 ${where}
-Read the brief and the change in the worktree (openspec/changes/<id>/). Approve it only if all of these hold:
+Read the brief and the change ${unit.changeId} in the worktree (openspec/changes/${unit.changeId}/). Approve it only if all of these hold:
 1. Every acceptance criterion and every "Casos borde" row of the brief has a spec scenario and a RED task.
 2. No scenario contradicts the brief's functional check (the functional source outranks the issue and the spec).
 3. The contract (endpoints, permissions, bodies, responses, error codes) matches the brief and, across repositories, the change of the repository that owns it.
-4. tasks.md follows the repository's TDD structure and its review criteria (${root}/ai-workflow.json reviewCriteria), and has the functional docs task when the change is functional.
+4. tasks.md follows the repository's TDD structure and its review criteria (${root}/ai-workflow.json reviewCriteria), has the functional docs task when the change is functional${sharing.length > 1 ? ', and is grouped in one section per stacked unit, each section deliverable on its own' : ''}.
 5. Nothing in the change goes beyond the task's scope.
-List each problem precisely (file, what is wrong, what it should say).`, { label: `critic:${repo.repo}#${round + 1}`, phase: 'Spec', schema: CRITIC_SCHEMA })
-      if (!critic) return blocked('spec', repo, null)
+List each problem precisely (file, what is wrong, what it should say).`, { label: `critic:${key}#${round + 1}`, phase: 'Spec', schema: CRITIC_SCHEMA })
+      if (!critic) return stop('spec', unit, null)
       if (critic.approved) break
-      if (round >= MAX_CRITIC_ROUNDS) return blocked('spec', repo, { reason: `the spec critic did not approve after ${MAX_CRITIC_ROUNDS} corrections: ${critic.problems.join(' | ')}` })
+      if (round >= MAX_CRITIC_ROUNDS) return stop('spec', unit, { reason: `the spec critic did not approve after ${MAX_CRITIC_ROUNDS} corrections: ${critic.problems.join(' | ')}` })
       const fix = await agent(`${PREAMBLE}
 
 Stage: spec correction. ${where}
-An independent critic rejected the OpenSpec change. Fix exactly these problems, keeping the artifacts consistent with each other, then commit:
-${critic.problems.map((p, i) => `${i + 1}. ${p}`).join('\n')}`, { label: `spec-fix:${repo.repo}#${round + 1}`, phase: 'Spec', schema: STATUS_SCHEMA })
-      if (!fix || fix.status !== 'done') return blocked('spec', repo, fix)
+An independent critic rejected the OpenSpec change ${unit.changeId}. Fix exactly these problems, keeping the artifacts consistent with each other, then commit:
+${critic.problems.map((p, i) => `${i + 1}. ${p}`).join('\n')}`, { label: `spec-fix:${key}#${round + 1}`, phase: 'Spec', schema: STATUS_SCHEMA })
+      if (!fix || fix.status !== 'done') return stop('spec', unit, fix)
     }
+    specified.add(change)
   }
 
-  if (!after(repo, 'build')) {
+  if (!after(unit, 'build')) {
     phase('Build')
     for (let step = 0; ; step++) {
-      if (step >= MAX_BUILD_STEPS) return blocked('build', repo, { reason: `tasks.md not finished after ${MAX_BUILD_STEPS} steps` })
+      if (step >= MAX_BUILD_STEPS) return stop('build', unit, { reason: `tasks not finished after ${MAX_BUILD_STEPS} steps` })
       const build = await agent(`${PREAMBLE}
 
 Stage: build. ${where}
-Implement the next group of unticked tasks of the change's tasks.md (one behavior increment: its RED, GREEN and REFACTOR tasks), following the repository's apply workflow (named in the project's AGENTS.md) and strict TDD: the test is written and run and fails for the expected reason before any production code. Run the focused and related tests. Tick the tasks, commit the group.
-When no task is left after your group, run every gate.verify command of this repository from ${root}/ai-workflow.json in the worktree and make them pass (a failing behavior gets its test first). A failure that also happens on ${base} is pre-existing: note it in the brief, don't fix it.
-If a RED does not fail for the expected reason, or a GREEN does not pass, after 3 attempts on the same task, return "blocked".`, { label: `build:${repo.repo}#${step + 1}`, phase: 'Build', schema: BUILD_SCHEMA })
-      if (!build || build.status !== 'done') return blocked('build', repo, build)
-      log(`${repo.repo}: ${build.remaining} tasks left`)
+Implement the next group of unticked tasks${unit.changeId ? ` of this unit's part of openspec/changes/${unit.changeId}/tasks.md` : ''} (one behavior increment: its RED, GREEN and REFACTOR tasks), following the repository's apply workflow (named in the project's AGENTS.md) and strict TDD: the test is written and run and fails for the expected reason before any production code. ${unit.changeId ? '' : 'Without a change, the plan is the brief: a fix starts with the test that reproduces the bug. '}Run the focused and related tests. Tick the tasks, commit the group. Never touch the tasks of other units.
+When no task of this unit is left after your group, run every gate.verify command of this repository from ${root}/ai-workflow.json in the worktree and make them pass (a failing behavior gets its test first). A failure that also happens on ${unit.base} is pre-existing: note it in the brief, don't fix it.
+If a RED does not fail for the expected reason, or a GREEN does not pass, after 3 attempts on the same task, return "blocked".`, { label: `build:${key}#${step + 1}`, phase: 'Build', schema: BUILD_SCHEMA })
+      if (!build || build.status !== 'done') return stop('build', unit, build)
+      log(`${key}: ${build.remaining} tasks left`)
       if (build.remaining === 0) break
     }
   }
 
-  if (!after(repo, 'review')) {
+  if (!after(unit, 'review')) {
     phase('Review')
     for (let round = 0; ; round++) {
       const review = await agent(`${PREAMBLE}
 
 Stage: review, round ${round + 1}. ${where}
-From the worktree, follow ${SKILLS}/review/SKILL.md with --base origin/${base} --auto: independent review of the whole branch, then the fixes it selects, each behavior fix with its regression test first. Commit the fixes. Report whether any 🔴 or 🟠 is still open, and the findings left as discussed.`, { label: `review:${repo.repo}#${round + 1}`, phase: 'Review', schema: REVIEW_SCHEMA })
-      if (!review || review.status !== 'done') return blocked('review', repo, review)
+From the worktree, follow ${SKILLS}/review/SKILL.md with --base origin/${unit.base} --auto: independent review of this unit's branch, then the fixes it selects, each behavior fix with its regression test first. Commit the fixes. Report whether any 🔴 or 🟠 is still open, and the findings left as discussed.`, { label: `review:${key}#${round + 1}`, phase: 'Review', schema: REVIEW_SCHEMA })
+      if (!review || review.status !== 'done') return stop('review', unit, review)
       result.discussed = review.discussed
       if (review.clean) break
-      if (round + 1 >= MAX_REVIEW_ROUNDS) return blocked('review', repo, { reason: `review not clean after ${MAX_REVIEW_ROUNDS} rounds: ${review.reason}` })
+      if (round + 1 >= MAX_REVIEW_ROUNDS) return stop('review', unit, { reason: `review not clean after ${MAX_REVIEW_ROUNDS} rounds: ${review.reason}` })
     }
   }
 
-  if (!after(repo, 'pr') || !result.pr) {
+  if (!after(unit, 'pr') || !result.pr) {
     phase('PR')
+    const below = unit.stackedOn !== null ? results[unit.stackedOn] : null
     const pr = await agent(`${PREAMBLE}
 
 Stage: pull request. ${where}
-Push the branch (git push -u origin ${repo.branch}; the pre-push hooks run and must pass). If it has no open pull request yet, open one against ${base} with gh pr create --assignee @me: the description follows the repository's pull request template, carries its task line for ${repo.issue}, says what changes, why and how to test it (from the brief), and ends with "🤖 Generated with [Claude Code](https://claude.com/claude-code)". Leave the screenshots section for the merge gate's evidence. Record the PR in the brief's "Estado".`, { label: `pr:${repo.repo}`, phase: 'PR', schema: PR_SCHEMA })
-    if (!pr || pr.status !== 'done' || !pr.pr) return blocked('pr', repo, pr)
+Push the branch (git push -u origin ${unit.branch}; the pre-push hooks run and must pass). If it has no open pull request yet, open one against ${unit.base} with gh pr create --assignee @me: the description follows the repository's pull request template, carries its task line for ${unit.issue}, says what changes, why and how to test it (from the brief), ${below ? `says it is stacked on #${below.pr} and must be merged after it, ` : ''}and ends with "🤖 Generated with [Claude Code](https://claude.com/claude-code)". Leave the screenshots section for the merge gate's evidence. Record the PR in the brief's "Estado".`, { label: `pr:${key}`, phase: 'PR', schema: PR_SCHEMA })
+    if (!pr || pr.status !== 'done' || !pr.pr) return stop('pr', unit, pr)
     result.pr = pr.pr
     result.url = pr.url
   }
@@ -234,19 +273,19 @@ Push the branch (git push -u origin ${repo.branch}; the pre-push hooks run and m
     const gate = await agent(`${PREAMBLE}
 
 Stage: merge gate, round ${round + 1}. ${where}
-Follow ${SKILLS}/pr-review/SKILL.md for ${repo.repo}#${result.pr} with --auto: review, verification on the head, evidence, verdict, all published. Return the verdict (ready, human or changes), the review URL, the blocking findings for a ❌ and the 👀 reasons.`, { label: `gate:${repo.repo}#${round + 1}`, phase: 'Gate', schema: GATE_SCHEMA })
-    if (!gate || gate.status !== 'done') return blocked('gate', repo, gate)
+Follow ${SKILLS}/pr-review/SKILL.md for ${unit.repo}#${result.pr} with --auto: review, verification on the head, evidence, verdict, all published. Return the verdict (ready, human or changes), the review URL, the blocking findings for a ❌ and the 👀 reasons.`, { label: `gate:${key}#${round + 1}`, phase: 'Gate', schema: GATE_SCHEMA })
+    if (!gate || gate.status !== 'done') return stop('gate', unit, gate)
     result.verdict = gate.verdict
     result.forHuman = gate.forHuman
     if (gate.verdict !== 'changes') break
-    if (round >= MAX_GATE_FIX_ROUNDS) return blocked('gate', repo, { reason: `merge gate still ❌ after ${MAX_GATE_FIX_ROUNDS} fix rounds: ${gate.toFix.join(' | ')}` })
+    if (round >= MAX_GATE_FIX_ROUNDS) return stop('gate', unit, { reason: `merge gate still ❌ after ${MAX_GATE_FIX_ROUNDS} fix rounds: ${gate.toFix.join(' | ')}` })
     const fix = await agent(`${PREAMBLE}
 
 Stage: fix the merge gate's findings. ${where}
-The merge gate of ${repo.repo}#${result.pr} (${gate.reviewUrl}) found:
+The merge gate of ${unit.repo}#${result.pr} (${gate.reviewUrl}) found:
 ${gate.toFix.map((f, i) => `${i + 1}. ${f}`).join('\n')}
-Fix each one as ${SKILLS}/review/SKILL.md step 5 says (a regression test first for behavior, the impact covered, docs updated), run the related tests and the gate.verify commands, commit and push.`, { label: `gate-fix:${repo.repo}#${round + 1}`, phase: 'Gate', schema: STATUS_SCHEMA })
-    if (!fix || fix.status !== 'done') return blocked('gate', repo, fix)
+Fix each one as ${SKILLS}/review/SKILL.md step 5 says (a regression test first for behavior, the impact covered, docs updated), run the related tests and the gate.verify commands, commit and push.`, { label: `gate-fix:${key}#${round + 1}`, phase: 'Gate', schema: STATUS_SCHEMA })
+    if (!fix || fix.status !== 'done') return stop('gate', unit, fix)
   }
 }
 

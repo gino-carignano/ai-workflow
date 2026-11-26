@@ -104,6 +104,13 @@ Sigue prohibido: push a `develop`/`main`, mergear, aprobar en GitHub, cerrar iss
 - Sin parada para aprobar el brief: si dio ALINEADA y sin dudas, sigue solo.
 - v1: una tarea por vez, en la sesión. Back y front de una misma tarea **en serie** (back hasta su PR, después el front): la máquina no soporta dos suites de tests a la vez. Esto reemplaza el paralelo de la sección 2.
 
+## Lecciones del piloto (casino-back#541, 2026-11-26)
+
+- Entregas por **unidad** (una por PR), no por repo: la tarea puede partir el trabajo de un repo en sub-issues apiladas (#965 registro, #966 bloqueo). Cada unidad tiene su base; la apilada crea su rama cuando le toca (la de abajo ya está pusheada) y, si ya existe, mergea su base antes de seguir. Las unidades de un mismo change comparten una sola spec, con `tasks.md` agrupado por unidad. El merge gate acepta como base la rama de otro PR abierto.
+- Un agente que muere sin resultado (límite de uso, la máquina se durmió, error de API) da `interrupted`, no `blocked`: es una pausa que se reanuda desde la caché.
+- La skill copia el script a `<briefs>/.deliver/`, porque el Workflow tool solo carga scripts del workspace y el scratchpad se borra de un día para el otro.
+- `caffeinate -ims` mientras corre: con la pantalla apagada macOS durmió la máquina y pausó el run.
+
 ## 7. Plan de implementación
 
 1. `--auto` en `task`, `review` y `pr-review`, con sus tests de comportamiento (casos: veredicto no ALINEADA corta, dudas abiertas cortan, `pr-review --auto` rechaza PRs que no creó `deliver`).

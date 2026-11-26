@@ -59,5 +59,19 @@ class EvidenceFilesTest(unittest.TestCase):
         self.assertEqual(merge_gate.evidence_files([changed("src/app/page.tsx")], []), [])
 
 
+class BaseAllowedTest(unittest.TestCase):
+    def test_a_configured_base_branch_is_allowed(self):
+        self.assertTrue(merge_gate.base_allowed("develop", ["develop"], []))
+
+    def test_a_stacked_pull_request_may_target_another_open_pull_request(self):
+        self.assertTrue(merge_gate.base_allowed("965-count-registro", ["develop"], ["965-count-registro"]))
+
+    def test_any_other_branch_is_not_allowed(self):
+        self.assertFalse(merge_gate.base_allowed("main", ["develop"], ["965-count-registro"]))
+
+    def test_without_configured_bases_everything_is_allowed(self):
+        self.assertTrue(merge_gate.base_allowed("main", [], []))
+
+
 if __name__ == "__main__":
     unittest.main()

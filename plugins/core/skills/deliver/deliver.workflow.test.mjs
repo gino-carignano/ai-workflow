@@ -8,24 +8,27 @@ const ARGS = { task: 'casino-back#541', root: '/w', plugin: '/p', base: 'develop
 // Runs the script the way the Workflow runtime does, with agent() answered by `reply(label, prompt)`.
 async function run(reply) {
   const calls = []
+  const prompts = {}
   const agent = async (prompt, opts) => {
     calls.push(opts.label)
+    prompts[opts.label] = prompt
     return reply(opts.label, prompt)
   }
   const body = new Function('args', 'agent', 'phase', 'log', `return (async () => {${source}})()`)
   const result = await body(ARGS, agent, () => {}, () => {})
-  return { result, calls }
+  return { result, calls, prompts }
 }
 
-const repo = (name, extra = {}) => ({
-  repo: name, path: name, needsOpenSpec: true, issue: `${name}#1`, branch: `1-x`, worktree: `/w/.worktrees/${name}-1`, stageDone: 'plan', pr: null, ...extra,
+const unit = (repo, n, extra = {}) => ({
+  repo, path: repo, issue: `${repo}#${n}`, base: 'develop', stackedOn: null, changeId: 'count', scope: `scope ${n}`,
+  branch: `${n}-x`, worktree: `/w/.worktrees/${repo}-${n}`, stageDone: 'plan', pr: null, ...extra,
 })
-const ready = (...repos) => ({ outcome: 'ready', reason: '', briefPath: '/w/.tasks/casino-back-541.md', verdict: 'ALINEADA', doubts: [], repos })
+const ready = (...units) => ({ outcome: 'ready', reason: '', briefPath: '/w/.tasks/casino-back-541.md', verdict: 'ALINEADA', doubts: [], units })
 const done = { status: 'done', reason: 'ok' }
 
 function happy(label, overrides = {}) {
   const key = label.split('#')[0]
-  if (key in overrides) return overrides[key](label)
+  for (const [prefix, answer] of Object.entries(overrides)) if (label.startsWith(prefix)) return answer(label)
   if (key.startsWith('critic')) return { approved: true, problems: [] }
   if (key.startsWith('build')) return { ...done, remaining: 0 }
   if (key.startsWith('review')) return { ...done, clean: true, discussed: [] }
@@ -35,7 +38,7 @@ function happy(label, overrides = {}) {
 }
 
 test('stops at the brief when it is not aligned, and runs nothing else', async () => {
-  const { result, calls } = await run(() => ({ outcome: 'blocked', reason: 'FALTA DEFINICIÓN de RN-045', briefPath: 'b', verdict: 'FALTA DEFINICIÓN', doubts: ['¿?'], repos: [] }))
+  const { result, calls } = await run(() => ({ outcome: 'blocked', reason: 'FALTA DEFINICIÓN de RN-045', briefPath: 'b', verdict: 'FALTA DEFINICIÓN', doubts: ['¿?'], units: [] }))
   assert.equal(result.outcome, 'blocked')
   assert.equal(result.stage, 'brief')
   assert.deepEqual(result.doubts, ['¿?'])
@@ -43,94 +46,139 @@ test('stops at the brief when it is not aligned, and runs nothing else', async (
 })
 
 test('ends as resolved when the work is already done, and runs nothing else', async () => {
-  const { result, calls } = await run(() => ({ outcome: 'resolved', reason: 'PR #898 mergeado cita la issue', briefPath: 'b', verdict: 'YA RESUELTA', doubts: [], repos: [] }))
+  const { result, calls } = await run(() => ({ outcome: 'resolved', reason: 'PR #898 mergeado cita la issue', briefPath: 'b', verdict: 'YA RESUELTA', doubts: [], units: [] }))
   assert.deepEqual([result.outcome, result.reason], ['resolved', 'PR #898 mergeado cita la issue'])
   assert.deepEqual(calls, ['brief'])
 })
 
 test('delivers back then front in series, each through every stage', async () => {
-  const { result, calls } = await run(label => label === 'brief' ? ready(repo('casino-back'), repo('casino-front')) : happy(label))
+  const { result, calls } = await run(label => label === 'brief' ? ready(unit('casino-back', 965), unit('casino-front', 228)) : happy(label))
   assert.equal(result.outcome, 'delivered')
-  assert.deepEqual(result.results.map(r => [r.repo, r.verdict]), [['casino-back', 'ready'], ['casino-front', 'ready']])
+  assert.deepEqual(result.results.map(r => [r.unit, r.verdict]), [['casino-back-965', 'ready'], ['casino-front-228', 'ready']])
   assert.deepEqual(calls, [
     'brief',
-    'spec:casino-back', 'critic:casino-back#1', 'build:casino-back#1', 'review:casino-back#1', 'pr:casino-back', 'gate:casino-back#1',
-    'spec:casino-front', 'critic:casino-front#1', 'build:casino-front#1', 'review:casino-front#1', 'pr:casino-front', 'gate:casino-front#1',
+    'spec:casino-back-965', 'critic:casino-back-965#1', 'build:casino-back-965#1', 'review:casino-back-965#1', 'pr:casino-back-965', 'gate:casino-back-965#1',
+    'spec:casino-front-228', 'critic:casino-front-228#1', 'build:casino-front-228#1', 'review:casino-front-228#1', 'pr:casino-front-228', 'gate:casino-front-228#1',
   ])
 })
 
-test('plans only when a repository has no branch or worktree yet', async () => {
+test('plans when a unit has no issue, branch or worktree yet', async () => {
   const { calls } = await run(label => {
-    if (label === 'brief') return ready(repo('casino-back', { branch: null, worktree: null, stageDone: 'none' }))
-    if (label === 'plan') return { ...done, repos: [{ repo: 'casino-back', issue: 'casino-back#1', branch: '1-x', worktree: '/w/.worktrees/casino-back-1' }] }
+    if (label === 'brief') return ready(unit('casino-back', 965, { issue: null, branch: null, worktree: null, stageDone: 'none' }))
+    if (label === 'plan') return { ...done, units: [{ issue: 'casino-back#965', branch: '965-x', worktree: '/w/.worktrees/casino-back-965' }] }
     return happy(label)
   })
   assert.equal(calls[1], 'plan')
+  assert.equal(calls[2], 'spec:casino-back-965')
+})
+
+test('blocks when the plan does not return one entry per unit', async () => {
+  const { result } = await run(label => {
+    if (label === 'brief') return ready(unit('casino-back', 965, { issue: null }), unit('casino-front', 228, { issue: null }))
+    if (label === 'plan') return { ...done, units: [{ issue: 'casino-back#965', branch: '965-x', worktree: 'w' }] }
+    return happy(label)
+  })
+  assert.deepEqual([result.outcome, result.stage], ['blocked', 'plan'])
 })
 
 test('resumes after the last finished stage', async () => {
-  const { calls } = await run(label => label === 'brief' ? ready(repo('casino-back', { stageDone: 'review' })) : happy(label))
-  assert.deepEqual(calls, ['brief', 'pr:casino-back', 'gate:casino-back#1'])
+  const { calls } = await run(label => label === 'brief' ? ready(unit('casino-back', 965, { stageDone: 'review' })) : happy(label))
+  assert.deepEqual(calls, ['brief', 'pr:casino-back-965', 'gate:casino-back-965#1'])
 })
 
-test('skips OpenSpec when the repository does not need it', async () => {
-  const { calls } = await run(label => label === 'brief' ? ready(repo('casino-back', { needsOpenSpec: false })) : happy(label))
+test('skips OpenSpec when the unit has no change', async () => {
+  const { calls } = await run(label => label === 'brief' ? ready(unit('casino-back', 965, { changeId: null })) : happy(label))
   assert.ok(!calls.some(c => c.startsWith('spec') || c.startsWith('critic')))
+})
+
+test('a stacked unit gets its branch on its turn, reuses the change and targets the branch below', async () => {
+  const stacked = unit('casino-back', 966, { base: '965-x', stackedOn: 0, branch: null, worktree: null })
+  const { result, calls, prompts } = await run(label => {
+    if (label === 'brief') return ready(unit('casino-back', 965), stacked, unit('casino-front', 228))
+    if (label === 'prepare:casino-back-966') return { ...done, branch: '966-x', worktree: '/w/.worktrees/casino-back-966' }
+    return happy(label, { 'pr:casino-back-965': () => ({ ...done, pr: 970, url: 'u' }) })
+  })
+  assert.equal(result.outcome, 'delivered')
+  const back966 = calls.filter(c => c.includes('966'))
+  assert.deepEqual(back966, ['prepare:casino-back-966', 'build:casino-back-966#1', 'review:casino-back-966#1', 'pr:casino-back-966', 'gate:casino-back-966#1'])
+  assert.ok(calls.indexOf('gate:casino-back-965#1') < calls.indexOf('prepare:casino-back-966'))
+  assert.ok(calls.indexOf('gate:casino-back-966#1') < calls.indexOf('spec:casino-front-228'))
+  assert.match(prompts['spec:casino-back-965'], /2 stacked pull requests/)
+  assert.match(prompts['review:casino-back-966#1'], /--base origin\/965-x/)
+  assert.match(prompts['pr:casino-back-966'], /against 965-x/)
+  assert.match(prompts['pr:casino-back-966'], /stacked on #970/)
+})
+
+test('a stacked unit that already has its branch brings in its base before building', async () => {
+  const { calls } = await run(label => {
+    if (label === 'brief') return ready(unit('casino-back', 965, { stageDone: 'gate', pr: 970 }), unit('casino-back', 966, { base: '965-x', stackedOn: 0, stageDone: 'spec' }))
+    if (label.startsWith('prepare')) return { ...done, branch: '966-x', worktree: 'w' }
+    return happy(label)
+  })
+  assert.ok(calls.includes('prepare:casino-back-966'))
+  assert.ok(!calls.some(c => c.startsWith('spec')))
 })
 
 test('corrects the spec when the critic rejects it, and blocks after two corrections', async () => {
   const rejected = () => ({ approved: false, problems: ['falta el escenario del rol sin permiso'] })
-  const { result, calls } = await run(label => label === 'brief' ? ready(repo('casino-back')) : happy(label, { 'critic:casino-back': rejected }))
+  const { result, calls } = await run(label => label === 'brief' ? ready(unit('casino-back', 965)) : happy(label, { 'critic:': rejected }))
   assert.equal(result.outcome, 'blocked')
   assert.equal(result.stage, 'spec')
   assert.match(result.reason, /rol sin permiso/)
   assert.deepEqual(calls.filter(c => c.startsWith('critic') || c.startsWith('spec-fix')), [
-    'critic:casino-back#1', 'spec-fix:casino-back#1', 'critic:casino-back#2', 'spec-fix:casino-back#2', 'critic:casino-back#3',
+    'critic:casino-back-965#1', 'spec-fix:casino-back-965#1', 'critic:casino-back-965#2', 'spec-fix:casino-back-965#2', 'critic:casino-back-965#3',
   ])
 })
 
 test('keeps building group by group until no task is left', async () => {
   let left = 3
-  const { calls } = await run(label => label === 'brief' ? ready(repo('casino-back')) : happy(label, { 'build:casino-back': () => ({ ...done, remaining: --left }) }))
-  assert.deepEqual(calls.filter(c => c.startsWith('build')), ['build:casino-back#1', 'build:casino-back#2', 'build:casino-back#3'])
+  const { calls } = await run(label => label === 'brief' ? ready(unit('casino-back', 965)) : happy(label, { 'build:': () => ({ ...done, remaining: --left }) }))
+  assert.deepEqual(calls.filter(c => c.startsWith('build')), ['build:casino-back-965#1', 'build:casino-back-965#2', 'build:casino-back-965#3'])
 })
 
-test('a blocked build stops the delivery and names the repository', async () => {
-  const { result, calls } = await run(label => label === 'brief' ? ready(repo('casino-back'), repo('casino-front'))
+test('a blocked build stops the delivery and names the unit', async () => {
+  const { result, calls } = await run(label => label === 'brief' ? ready(unit('casino-back', 965), unit('casino-front', 228))
     : happy(label, { 'build:casino-back': () => ({ status: 'blocked', reason: 'RED no falla', remaining: 2 }) }))
-  assert.deepEqual([result.outcome, result.stage, result.repo, result.reason], ['blocked', 'build', 'casino-back', 'RED no falla'])
+  assert.deepEqual([result.outcome, result.stage, result.unit, result.reason], ['blocked', 'build', 'casino-back-965', 'RED no falla'])
   assert.ok(!calls.some(c => c.includes('casino-front')))
 })
 
 test('blocks when the review is not clean after three rounds', async () => {
-  const { result, calls } = await run(label => label === 'brief' ? ready(repo('casino-back'))
-    : happy(label, { 'review:casino-back': () => ({ ...done, clean: false, discussed: [] }) }))
+  const { result, calls } = await run(label => label === 'brief' ? ready(unit('casino-back', 965))
+    : happy(label, { 'review:': () => ({ ...done, clean: false, discussed: [] }) }))
   assert.equal(result.stage, 'review')
   assert.equal(calls.filter(c => c.startsWith('review')).length, 3)
 })
 
 test('fixes a ❌ gate and reviews again until it passes', async () => {
   const verdicts = ['changes', 'ready']
-  const { result, calls } = await run(label => label === 'brief' ? ready(repo('casino-back'))
-    : happy(label, { 'gate:casino-back': () => ({ ...done, verdict: verdicts.shift(), reviewUrl: 'r', toFix: ['falta test'], forHuman: [] }) }))
+  const { result, calls } = await run(label => label === 'brief' ? ready(unit('casino-back', 965))
+    : happy(label, { 'gate:': () => ({ ...done, verdict: verdicts.shift(), reviewUrl: 'r', toFix: ['falta test'], forHuman: [] }) }))
   assert.equal(result.outcome, 'delivered')
-  assert.deepEqual(calls.filter(c => c.startsWith('gate')), ['gate:casino-back#1', 'gate-fix:casino-back#1', 'gate:casino-back#2'])
+  assert.deepEqual(calls.filter(c => c.startsWith('gate')), ['gate:casino-back-965#1', 'gate-fix:casino-back-965#1', 'gate:casino-back-965#2'])
 })
 
 test('a 👀 verdict ends the delivery with the reasons for the person', async () => {
-  const { result } = await run(label => label === 'brief' ? ready(repo('casino-back'))
-    : happy(label, { 'gate:casino-back': () => ({ ...done, verdict: 'human', reviewUrl: 'r', toFix: [], forHuman: ['migración'] }) }))
+  const { result } = await run(label => label === 'brief' ? ready(unit('casino-back', 965))
+    : happy(label, { 'gate:': () => ({ ...done, verdict: 'human', reviewUrl: 'r', toFix: [], forHuman: ['migración'] }) }))
   assert.equal(result.outcome, 'delivered')
   assert.deepEqual(result.results[0].forHuman, ['migración'])
 })
 
 test('blocks when the gate is still ❌ after two fix rounds', async () => {
-  const { result } = await run(label => label === 'brief' ? ready(repo('casino-back'))
-    : happy(label, { 'gate:casino-back': () => ({ ...done, verdict: 'changes', reviewUrl: 'r', toFix: ['x'], forHuman: [] }) }))
-  assert.equal(result.stage, 'gate')
+  const { result } = await run(label => label === 'brief' ? ready(unit('casino-back', 965))
+    : happy(label, { 'gate:': () => ({ ...done, verdict: 'changes', reviewUrl: 'r', toFix: ['x'], forHuman: [] }) }))
+  assert.deepEqual([result.outcome, result.stage], ['blocked', 'gate'])
 })
 
-test('a dead agent blocks instead of passing', async () => {
-  const { result } = await run(label => label === 'brief' ? ready(repo('casino-back')) : label.startsWith('review') ? null : happy(label))
-  assert.deepEqual([result.outcome, result.stage], ['blocked', 'review'])
+test('a dead agent interrupts the delivery instead of passing or blocking it', async () => {
+  const { result, calls } = await run(label => label === 'brief' ? ready(unit('casino-back', 965), unit('casino-front', 228)) : label.startsWith('review') ? null : happy(label))
+  assert.deepEqual([result.outcome, result.stage, result.unit], ['interrupted', 'review', 'casino-back-965'])
+  assert.match(result.reason, /resume/)
+  assert.ok(!calls.some(c => c.includes('casino-front')))
+})
+
+test('a dead brief agent is an interruption too', async () => {
+  const { result } = await run(() => null)
+  assert.deepEqual([result.outcome, result.stage], ['interrupted', 'brief'])
 })

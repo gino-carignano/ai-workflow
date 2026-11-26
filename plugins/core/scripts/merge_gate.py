@@ -73,6 +73,16 @@ def evidence_files(files, patterns):
     return [f["path"] for f in files if matches(f["path"], patterns)]
 
 
+def base_allowed(base, bases, open_pr_heads):
+    # A stacked pull request targets the branch of the open pull request it builds on.
+    return not bases or base in bases or base in open_pr_heads
+
+
+def open_pr_heads(owner, repo):
+    raw = gh("pr", "list", "-R", f"{owner}/{repo}", "--state", "open", "--limit", "200", "--json", "headRefName")
+    return [p["headRefName"] for p in json.loads(raw)]
+
+
 def check(config, owner, repo, pr):
     gate = gate_config(config, repo)
     info = pr_info(owner, repo, pr)
@@ -87,7 +97,8 @@ def check(config, owner, repo, pr):
         "headRefOid": info["headRefOid"],
         "author": info["author"]["login"],
         "baseRefName": info["baseRefName"],
-        "baseAllowed": not bases or info["baseRefName"] in bases,
+        "baseAllowed": base_allowed(info["baseRefName"], bases, [] if info["baseRefName"] in bases else open_pr_heads(owner, repo)),
+        "stacked": bool(bases) and info["baseRefName"] not in bases,
         "mergeable": info["mergeable"],
         "sensitive": sensitive,
         "dependencies": dependencies,
