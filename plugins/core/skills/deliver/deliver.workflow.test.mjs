@@ -169,6 +169,12 @@ test('the critic rejects a functional rule applied at a narrower scope, unit or 
   assert.match(critic, /already implemented elsewhere/)
 })
 
+test('manual checks are left to the merge gate evidence: the spec writes none and the build ticks them as covered', async () => {
+  const { prompts } = await run(label => label === 'brief' ? ready(unit('casino-front', 228)) : happy(label))
+  assert.match(prompts['spec:casino-front-228'], /no manual/)
+  assert.match(prompts['build:casino-front-228#1'], /covered by the merge gate's evidence/)
+})
+
 test('corrects the spec when the critic rejects it, and blocks after two corrections', async () => {
   const rejected = () => ({ approved: false, problems: ['falta el escenario del rol sin permiso'] })
   const { result, calls } = await run(label => label === 'brief' ? ready(unit('casino-back', 965)) : happy(label, { 'critic:': rejected }))
