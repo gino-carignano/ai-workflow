@@ -83,6 +83,8 @@ Follow the project's guidance on where things live (its `AGENTS.md`). Budget:
 
 Only when the configuration names a `functionalCheck` skill: run that skill's check procedure on the issue and record its verdict and differences. It outranks the issue on what the system must do, and it does not count against the budget above. Also list current code or specs that contradict it.
 
+Read every rule the task touches in the functional source itself, not only the issue's wording, and plan each one at its full scope: a plan that applies a rule more narrowly (some operations where it says all), with a different unit (by denomination where it says by amount) or with a different actor is DIFIERE, never a risk to note. When the rule is already implemented somewhere else in the code (Codegraph or grep for its ID and for the concepts it names), record where and plan the task the same way.
+
 ### 4c. Edge cases and applicable criteria
 
 - Build the edge-case matrix of `quality-criteria.md` section 3 for each operation the task adds or alters, from the states, roles and data you found in step 4. Each row gets its expected behavior and its source (functional check, spec, task); a row nobody defines goes to "Dudas y riesgos".

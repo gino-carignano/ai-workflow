@@ -18,7 +18,7 @@ Each condition records its evidence in the verdict comment.
 
 1. **Findings.** No open 🔴 or 🟠: new ones, and earlier ones that are still ❌ pending or ◐ partly fixed. 🟡 never block.
 2. **Acceptance criteria.** Every criterion in scope is ✅, with the evidence that proves it: a test, the verification run, or the evidence of step 5. ❌ blocks. A ❓ the evidence could not settle goes to section 3.
-3. **Functional source.** The project's functional check (`functionalCheck`) finds the change aligned. A change that contradicts the functional source blocks. A gap or an ambiguity in the source goes to section 3.
+3. **Functional source.** The project's functional check (`functionalCheck`) finds the change aligned. A change that contradicts the functional source blocks, and applying one of its rules at a narrower scope, with a different unit or with a different actor than the source says is a contradiction. Only a real gap or ambiguity in the source (it says nothing, or two of its rules disagree once read in full) goes to section 3.
 4. **Verification on the head commit.** Every `gate.verify` command of the repository passes in a clean worktree of the head commit. A command that also fails on the base branch is pre-existing: it is listed and does not block. A command that fails only on the head blocks.
 5. **Evidence.** When the repository has an `evidence` skill and the change matches `evidence.when`, the evidence was taken from the head commit and it shows each criterion in scope working (section 4).
 6. **Tests.** Behavior changes come with tests, fixes with a regression test, no new `.only` / `.skip`, and no test removed or weakened without a reason the pull request states. A violation is already a 🟠 under `quality-criteria.md`.

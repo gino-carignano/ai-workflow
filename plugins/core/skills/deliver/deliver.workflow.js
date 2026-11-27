@@ -215,7 +215,7 @@ ${sharing.length > 1 ? `This change is delivered in ${sharing.length} stacked pu
 ${where}
 Read the brief and the change ${unit.changeId} in the worktree (openspec/changes/${unit.changeId}/). Approve it only if all of these hold:
 1. Every acceptance criterion and every "Casos borde" row of the brief has a spec scenario and a RED task.
-2. No scenario contradicts the brief's functional check (the functional source outranks the issue and the spec).
+2. No scenario contradicts the brief's functional check (the functional source outranks the issue and the spec). Read every rule the brief cites (RN, VAL, PD, F, CA…) in the functional source itself, with the project's functional check skill, and check the spec applies each one at its full scope: a narrower scope (some operations where the rule says all), a different unit (by denomination where it says by amount) or a different actor is a contradiction, not a risk to note. When the rule is already implemented elsewhere in the repository, the spec follows that implementation or says why not.
 3. The contract (endpoints, permissions, bodies, responses, error codes) matches the brief and, across repositories, the change of the repository that owns it.
 4. tasks.md follows the repository's TDD structure and its review criteria (${root}/ai-workflow.json reviewCriteria), has the functional docs task when the change is functional${sharing.length > 1 ? ', and is grouped in one section per stacked unit, each section deliverable on its own' : ''}.
 5. Nothing in the change goes beyond the task's scope.

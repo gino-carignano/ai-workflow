@@ -160,6 +160,15 @@ test('without configured models every stage keeps the session model', async () =
   assert.ok(Object.values(options).every(o => !('model' in o)))
 })
 
+test('the critic rejects a functional rule applied at a narrower scope, unit or actor, and checks how the repository already applies it', async () => {
+  const { prompts } = await run(label => label === 'brief' ? ready(unit('casino-back', 965)) : happy(label))
+  const critic = prompts['critic:casino-back-965#1']
+  assert.match(critic, /full scope/)
+  assert.match(critic, /narrower scope/)
+  assert.match(critic, /different unit/)
+  assert.match(critic, /already implemented elsewhere/)
+})
+
 test('corrects the spec when the critic rejects it, and blocks after two corrections', async () => {
   const rejected = () => ({ approved: false, problems: ['falta el escenario del rol sin permiso'] })
   const { result, calls } = await run(label => label === 'brief' ? ready(unit('casino-back', 965)) : happy(label, { 'critic:': rejected }))

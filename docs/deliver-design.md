@@ -113,6 +113,8 @@ Sigue prohibido: push a `develop`/`main`, mergear, aprobar en GitHub, cerrar iss
 - Cada worktree usa su propia base (copia el `.env` y apunta a `<base>_<repo>-<n>`, creada, migrada y con seed): los tests de integración del back borran la base contra la que corren, y nunca puede ser la del usuario. En el piloto el agente lo hizo solo; ahora es regla.
 - El build informa las tareas pendientes con `scripts/tasks_left.py` (casillas sin tildar de las secciones de `tasks.md` que nombran la issue de la unidad), no con su propia cuenta: en el piloto la cuenta del agente iba y venía (22, 23, 18, 24…).
 
+- El brief dio ALINEADA y el crítico aprobó una spec que **achicaba** VAL-089/PD-069 ("todas las operaciones" → "las que mueven stock"), y el gate lo mandó a 👀 como consulta para el analista. Además informó como contradicción de la wiki algo que no lo era (RF-031 dice cómo se iguala el Rack; RN-115, cómo se registra el ajuste). Ahora `task`, el crítico, el gate y la skill `wiki` del casino tratan una regla aplicada con menor alcance, otra unidad u otro actor como contradicción (DIFIERE / ❌), leen cada regla en la fuente, y siguen cómo el repositorio ya la implementa en otro lado.
+
 ## 7. Plan de implementación
 
 1. `--auto` en `task`, `review` y `pr-review`, con sus tests de comportamiento (casos: veredicto no ALINEADA corta, dudas abiertas cortan, `pr-review --auto` rechaza PRs que no creó `deliver`).
