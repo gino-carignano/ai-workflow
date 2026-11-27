@@ -61,7 +61,8 @@ The workflow returns `{ outcome, stage, unit, reason, results }`. Each result is
 - The task is already done: merged pull requests, commits or tests already cover its acceptance criteria. Open issues are often already resolved.
 - The brief is not aligned with the functional source, or has open questions. This is the only point where definitions are settled: once a task is aligned, anything undefined that shows up later stops it as out of scope, not as a question.
 - The work goes beyond the task: another module, a migration the task doesn't call for, a contract change the story doesn't ask for.
-- The spec critic rejects the change after 2 corrections.
+- The spec critic still rejects the change after 4 corrections.
+- The spec critic finds a behavior that no source defines (the functional source, a decision in the brief, or how the code already does it): the user decides it, never the agents. Record the decision in the brief and resume.
 - A RED that doesn't fail for the expected reason, or a GREEN that doesn't pass, after 3 attempts on the same task.
 - The review isn't clean after 3 rounds, or the merge gate is still ❌ after 2 fix rounds.
 - Something forbidden would be needed.

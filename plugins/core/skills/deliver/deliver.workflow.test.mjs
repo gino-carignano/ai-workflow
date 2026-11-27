@@ -31,7 +31,7 @@ const done = { status: 'done', reason: 'ok' }
 function happy(label, overrides = {}) {
   const key = label.split('#')[0]
   for (const [prefix, answer] of Object.entries(overrides)) if (label.startsWith(prefix)) return answer(label)
-  if (key.startsWith('critic')) return { approved: true, problems: [] }
+  if (key.startsWith('critic')) return { approved: true, problems: [], needsDefinition: [] }
   if (key.startsWith('build')) return { ...done, remaining: 0 }
   if (key.startsWith('review')) return { ...done, clean: true, discussed: [] }
   if (key.startsWith('pr')) return { ...done, pr: 10, url: 'u' }
@@ -175,14 +175,23 @@ test('manual checks are left to the merge gate evidence: the spec writes none an
   assert.match(prompts['build:casino-front-228#1'], /covered by the merge gate's evidence/)
 })
 
-test('corrects the spec when the critic rejects it, and blocks after two corrections', async () => {
+test('a behavior no source defines stops the delivery for the user instead of being corrected', async () => {
+  const { result, calls } = await run(label => label === 'brief' ? ready(unit('casino-back', 965))
+    : happy(label, { 'critic:': () => ({ approved: false, problems: ['typo'], needsDefinition: ['unidad del ajuste de PESO VIRTUAL: la wiki no la define'] }) }))
+  assert.deepEqual([result.outcome, result.stage], ['blocked', 'spec'])
+  assert.match(result.reason, /PESO VIRTUAL/)
+  assert.ok(!calls.some(c => c.startsWith('spec-fix')))
+})
+
+test('corrects the spec when the critic rejects it, and blocks after four corrections', async () => {
   const rejected = () => ({ approved: false, problems: ['falta el escenario del rol sin permiso'] })
   const { result, calls } = await run(label => label === 'brief' ? ready(unit('casino-back', 965)) : happy(label, { 'critic:': rejected }))
   assert.equal(result.outcome, 'blocked')
   assert.equal(result.stage, 'spec')
   assert.match(result.reason, /rol sin permiso/)
   assert.deepEqual(calls.filter(c => c.startsWith('critic') || c.startsWith('spec-fix')), [
-    'critic:casino-back-965#1', 'spec-fix:casino-back-965#1', 'critic:casino-back-965#2', 'spec-fix:casino-back-965#2', 'critic:casino-back-965#3',
+    'critic:casino-back-965#1', 'spec-fix:casino-back-965#1', 'critic:casino-back-965#2', 'spec-fix:casino-back-965#2',
+    'critic:casino-back-965#3', 'spec-fix:casino-back-965#3', 'critic:casino-back-965#4', 'spec-fix:casino-back-965#4', 'critic:casino-back-965#5',
   ])
 })
 

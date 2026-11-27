@@ -19,7 +19,7 @@ const { task, root, plugin, base, models = {} } = args
 const implementing = models.implement ? { model: models.implement } : {}
 const SKILLS = `${plugin}/skills`
 const STAGES = ['none', 'plan', 'spec', 'build', 'review', 'pr', 'gate']
-const MAX_CRITIC_ROUNDS = 2
+const MAX_CRITIC_ROUNDS = 4
 const MAX_BUILD_STEPS = 40
 const MAX_REVIEW_ROUNDS = 3
 const MAX_GATE_FIX_ROUNDS = 2
@@ -103,8 +103,12 @@ const PREPARE_SCHEMA = {
 }
 const CRITIC_SCHEMA = {
   type: 'object',
-  properties: { approved: { type: 'boolean' }, problems: { type: 'array', items: { type: 'string' } } },
-  required: ['approved', 'problems'],
+  properties: {
+    approved: { type: 'boolean' },
+    problems: { type: 'array', items: { type: 'string' } },
+    needsDefinition: { type: 'array', items: { type: 'string' }, description: 'Behaviors the change decides that no source defines (functional source, brief decisions, existing code): what is undefined and where' },
+  },
+  required: ['approved', 'problems', 'needsDefinition'],
 }
 const BUILD_SCHEMA = {
   type: 'object',
@@ -219,8 +223,12 @@ Read the brief and the change ${unit.changeId} in the worktree (openspec/changes
 3. The contract (endpoints, permissions, bodies, responses, error codes) matches the brief and, across repositories, the change of the repository that owns it.
 4. tasks.md follows the repository's TDD structure and its review criteria (${root}/ai-workflow.json reviewCriteria), has the functional docs task when the change is functional${sharing.length > 1 ? ', and is grouped in one section per stacked unit, each section deliverable on its own' : ''}.
 5. Nothing in the change goes beyond the task's scope.
+6. Every behavior the change decides has a source: the functional source, a decision recorded in the brief, or how the repository already does it. A behavior none of them defines (often written as an "unsourced decision" or an assumption) goes in needsDefinition, not in problems: the person who owns the task decides it, never the agents.
 List each problem precisely (file, what is wrong, what it should say).`, { label: `critic:${key}#${round + 1}`, phase: 'Spec', schema: CRITIC_SCHEMA })
       if (!critic) return stop('spec', unit, null)
+      if (critic.needsDefinition && critic.needsDefinition.length) {
+        return stop('spec', unit, { reason: `needs a definition before going on: ${critic.needsDefinition.join(' | ')}` })
+      }
       if (critic.approved) break
       if (round >= MAX_CRITIC_ROUNDS) return stop('spec', unit, { reason: `the spec critic did not approve after ${MAX_CRITIC_ROUNDS} corrections: ${critic.problems.join(' | ')}` })
       const fix = await agent(`${PREAMBLE}
