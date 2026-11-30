@@ -91,6 +91,16 @@ Read every rule the task touches in the functional source itself, not only the i
 - From the `reviewCriteria` of each repository in scope, list only the lines this task can break (for example "every query filters by sala", "a mutation invalidates the queries it makes stale"). Read the headings and grep; do not paste the documents.
 - Existing helpers, constants, labels or hooks the task should reuse, found with the step 4 query, go in "Dónde cambiar".
 
+### 4d. Complexity and model
+
+For each repository in scope, classify the files planned in "Dónde cambiar":
+
+```bash
+python3 -I <this skill's folder>/../../scripts/complexity.py <repo> --paths <planned file>...
+```
+
+The task is `deep` when any repository comes back `deep`, or when the plan itself adds what the project's `complexity.deepPatterns` describe (a transaction, a lock, raw SQL) even in a file that is not sensitive. Otherwise it is `standard`. Record the level, the reasons and `models.claude`; without a configured model, leave the model out.
+
 ## 5. Write the brief
 
 In the user's language, with identifiers, paths and messages verbatim. Paths relative to `root`, with lines. About 100 lines at most. Drop a section that does not apply.
@@ -98,6 +108,7 @@ In the user's language, with identifiers, paths and messages verbatim. Paths rel
 ```markdown
 # <repo>#<n> · <title>
 Issue: <url> · actualizado: <updatedAt> · alcance: <repos> · padre: <repo>#<n>
+Complejidad: standard | deep · modelo para implementar: <models.claude> · motivos: <reasons, o "ninguno">
 
 ## Objetivo
 1 a 3 líneas.
@@ -148,7 +159,7 @@ Solo las combinaciones que pueden pasar. "No aplica" lleva el porqué.
 
 With `--auto`, don't wait. Return the brief's path, the scope, the functional verdict and the open questions, and one outcome: **resolved** when step 3 found the task already done; **ready** when the verdict is ALINEADA (or there is no functional check) and "Dudas y riesgos" says "ninguna"; **blocked** otherwise, with the drafted message for whoever settles it. Record the outcome in "Estado".
 
-Without `--auto`: show the brief's path, the scope, the functional verdict (if any) and the open questions, then stop and wait.
+Without `--auto`: show the brief's path, the scope, the functional verdict (if any), the complexity with the model to implement with, and the open questions, then stop and wait. When that model differs from the session's, say so in one line: the user switches with `/model <model>` before implementing, since a session cannot change its own model.
 
 If step 3 found the task already done, show the evidence and suggest closing the issue (with a comment pointing to it), without doing it. If the functional verdict is not ALINEADA, the next step is to settle the task or the functional source, not a change: show the drafted message and do not suggest a proposal. Once the user says how it was resolved, record it in the brief.
 

@@ -10,7 +10,7 @@ The agent that wrote the code never reviews it alone.
 - Otherwise `auto`: run `skills/review/detect-codex.sh` (in the plugin). A path → Codex. Nothing → Claude.
 - `codex` when Codex is not installed: say so and use Claude.
 
-**Codex model.** When the reviewer is Codex, pipe the change's diff (the same diff the prompt names) into `scripts/codex_model.py <repo>`. It returns the model and the reasons: the deep model for changes that touch the critical paths or patterns of the project's `codex` config (concurrency and database transactions, authentication and permissions, migrations, infrastructure), the standard one for everything else. A null model means the project configures none: Codex uses its own default.
+**Codex model.** When the reviewer is Codex, pipe the change's diff (the same diff the prompt names) into `scripts/complexity.py <repo>` and use its `models.codex`. It returns the level, the models and the reasons: the deep model for changes that touch the critical paths or patterns of the project's `complexity` config (concurrency and database transactions, authentication and permissions, migrations, infrastructure), the standard one for everything else. A null model means the project configures none: Codex uses its own default.
 
 State in one line which reviewer runs, with which model, and why.
 

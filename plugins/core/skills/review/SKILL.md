@@ -64,7 +64,7 @@ Who fixes:
   "<codex path>" exec -C <repo root> -s workspace-write -c approval_policy="never" -m "<model>" -o "<tmp dir>/codex-fix.md" - < "<tmp dir>/codex-fix-prompt.md" > "<tmp dir>/codex-fix.log" 2>&1
   ```
 
-  The model comes from `scripts/codex_model.py <repo>` fed with the diff of the files the approved findings touch: a fix in concurrency, transactions, permissions or a migration gets the deep model, any other fix the standard one. Leave `-m` out when it is null.
+  The model is `models.codex` from `scripts/complexity.py <repo>` fed with the diff of the files the approved findings touch: a fix in concurrency, transactions, permissions or a migration gets the deep model, any other fix the standard one. Leave `-m` out when it is null.
 
   Add `--skip-git-repo-check` when the root is not a git repository, and `-c sandbox_workspace_write.network_access=true` when the tests need the network (a local database, for example). Check the log a few seconds after starting, then wait for it to finish.
 - **Claude reviewed:** you fix them yourself, with the same rules.
