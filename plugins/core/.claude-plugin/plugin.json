@@ -32,6 +32,16 @@
         "auto",
         "off"
       ]
+    },
+    "ponytail": {
+      "type": "string",
+      "title": "Ponytail",
+      "description": "auto: install Ponytail (pinned) and add its smallest-complete-change rules, with ai-workflow's overrides, to the always-on rules; link /ponytail-review and /ponytail-audit. off: never.",
+      "default": "auto",
+      "options": [
+        "auto",
+        "off"
+      ]
     }
   }
 }

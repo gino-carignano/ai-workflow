@@ -36,7 +36,7 @@ Return raw findings only, in the format of section 5, within the budget of secti
 
 Never add your own opinion of the change: the point is a read that is not anchored on yours.
 
-**Security applies** when the change touches authentication, permissions, tenant or scope isolation, secrets, untrusted input, or file and command execution, unless the `security` option the calling skill states is `off` or the skill is missing (`scripts/security-skill.sh status`).
+**Security applies** when the change touches authentication, permissions, tenant or scope isolation, secrets, untrusted input, or file and command execution, unless the `security` option the calling skill states is `off` or the skill is missing (`scripts/external-skills.sh status security`).
 
 ## 3. Run it
 

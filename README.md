@@ -46,6 +46,7 @@ Quien no usa Codex no necesita nada más: la skill `review` usa Claude cuando Co
 | `reviewer` | `auto` (por defecto: Codex si está instalado, si no Claude), `codex` o `claude` |
 | `language` | Idioma de las respuestas, por ejemplo `Spanish (rioplatense, voseo)`. Vacío: el idioma en que escribís |
 | `security` | `auto` (por defecto: instala y mantiene la skill de seguridad de Cloudflare, y las revisiones la usan) u `off` |
+| `ponytail` | `auto` (por defecto: instala Ponytail fijo en un tag, suma sus reglas a las siempre activas y enlaza `/ponytail-review` y `/ponytail-audit`) u `off` |
 
 Se cambian con `/plugin configure core@ai-workflow`: en un campo de texto el valor se escribe sobre la misma fila y se guarda con "Save configuration". Por CLI: `echo '{"language":"Spanish"}' | claude plugin configure core@ai-workflow --values-stdin`. En los dos casos, reiniciá la sesión.
 
@@ -75,15 +76,27 @@ Se cambian con `/plugin configure core@ai-workflow`: en un campo de texto el val
 
 `explorer` (ubica código, Codegraph primero) y `researcher` (busca en la documentación). Son de solo lectura y usan un modelo rápido.
 
-## Skill de seguridad (externa)
+## Skills externas
+
+`scripts/external-skills.sh` instala las skills de terceros sin copiarlas en el plugin. La lista está en `scripts/external-skills.conf`: una entrada sin versión sigue su repo y se actualiza una vez por día; una con versión queda fija en ese tag y solo se usa si apunta al commit anotado. Las clona en `~/.local/share/ai-workflow/`, las enlaza en `~/.claude/skills/` y `~/.codex/skills/` y nunca pisa una skill que instalaste por tu cuenta. En Claude Code lo corre el hook de inicio de sesión, en segundo plano; con Codex solo, `$sync`. Estado: `scripts/external-skills.sh status`.
+
+### Seguridad
 
 Las revisiones usan [`security-audit`](https://github.com/cloudflare/security-audit-skill), de Cloudflare (MIT). No está copiada en el plugin, para que siga las actualizaciones de su repo:
 
-- `scripts/security-skill.sh` la clona en `~/.local/share/ai-workflow/security-audit-skill`, la enlaza en `~/.claude/skills/` y `~/.codex/skills/` y la actualiza una vez por día (`git pull --ff-only`). Si ya tenés una skill `security-audit` instalada por tu cuenta, no la pisa.
-- En Claude Code lo corre el hook de inicio de sesión, en segundo plano. Con Codex solo, lo corre `$sync`.
 - `review` y `pr-review` la aplican en modo guía cuando el diff toca autenticación, permisos, aislamiento entre clientes o salas, secretos, entrada no confiable o ejecución de archivos y comandos. Nunca corren la auditoría completa ni generan archivos.
 - La auditoría completa (varias fases y muchos subagentes) se pide a mano: "security audit this codebase". Conviene con perfil `quick` y alcance acotado.
-- Para no usarla: opción `security` en `off`. Estado: `scripts/security-skill.sh status`.
+- Para no usarla: opción `security` en `off`.
+
+### Ponytail
+
+[Ponytail](https://github.com/DietrichGebert/ponytail) (MIT) empuja a la solución completa más chica: reusar lo que hay, nada que nadie pidió, sin recortar validación, seguridad ni manejo de errores.
+
+- Fija en un tag (`v5.3.3`): sus reglas entran al contexto de cada sesión, así que una versión nueva se sube a mano en `external-skills.conf` después de leer el diff.
+- Sus reglas compactas se suman a las reglas siempre activas (también en la copia de Codex), seguidas de las excepciones de `rules/ponytail-overrides.md`: TDD estricto, sin comentarios `shortcut:`, y los criterios de calidad siguen valiendo.
+- Enlaza `/ponytail-review` (revisión del diff que lee también el código que rodea al cambio) y `/ponytail-audit` (el repo entero, priorizado). Son complementarias: el gate sigue siendo `review` / `pr-review`.
+- No instala el plugin de Ponytail (sus hooks, el panel de costos y los niveles `lite`/`ultra`). Si lo querés, instalalo aparte y poné esta opción en `off` para no duplicar las reglas.
+- Para no usarla: opción `ponytail` en `off`.
 
 ## Configuración del proyecto: `ai-workflow.json`
 
@@ -146,7 +159,8 @@ plugins/core/
   skills/task, pr-review, deliver, weekly-summary, catch-up/
   agents/                            explorer, researcher
   scripts/aiw_config.py              busca y resuelve ai-workflow.json
-  scripts/security-skill.sh          instala y actualiza la skill de seguridad de Cloudflare
+  scripts/external-skills.sh         instala skills de terceros (external-skills.conf): security-audit, Ponytail
+  rules/ponytail-overrides.md        dónde las reglas del plugin pisan a Ponytail
 ```
 
 ## Desarrollo
