@@ -47,6 +47,21 @@ class LayoutTest(AuditTest):
         self.assertEqual((facts["kind"], facts["config"], facts["repos"]["api"]["path"]), ("workspace", "ai-workflow.json", "backend"))
 
 
+class WikiTest(AuditTest):
+    def test_a_wiki_clone_is_the_functional_docs_not_a_repository(self):
+        make_repo(self.root / "front", "git@github.com:acme/front.git")
+        make_repo(self.root / "front.wiki", "git@github.com:acme/front.wiki.git", files={"tools/index.py": "x = 1\n"})
+        facts = audit.collect(self.root)
+        self.assertEqual(list(facts["repos"]), ["front"])
+        self.assertEqual(facts["wikis"], [{"path": "front.wiki", "of": "front"}])
+
+    def test_a_wiki_next_to_a_config_is_still_found(self):
+        make_repo(self.root / "backend")
+        make_repo(self.root / "backend.wiki")
+        self.write("ai-workflow.json", json.dumps({"github": {"owner": "o", "repos": ["api"]}, "repos": {"api": {"path": "backend"}}}))
+        self.assertEqual(audit.collect(self.root)["wikis"], [{"path": "backend.wiki", "of": "backend"}])
+
+
 class DocsTest(AuditTest):
     def test_finds_docs_by_role_with_exact_names_only(self):
         self.write("docs/guides/architecture.md", "x")

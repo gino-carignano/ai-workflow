@@ -114,6 +114,7 @@ El plan de `bootstrap` separa dos grupos, para que puedas aplicar solo lo que no
 - Nunca pisa un archivo: en `AGENTS.md` solo toca el bloque `<!-- ai-workflow:start -->…<!-- ai-workflow:end -->`, y en JSON y TOML solo agrega lo que falta. Correrlo dos veces no cambia nada la segunda vez.
 - El bloque lleva el mapa del proyecto (docs, specs, stack, repos), nunca las reglas del plugin: todos tienen el plugin y una segunda copia se desactualizaría. `audit` marca las líneas de un `AGENTS.md` que repiten una regla del plugin.
 - Skills de stack: `next-best-practices` ya no existe (Vercel la pasó al paquete de Next.js: docs en `node_modules/next/dist/docs/` y un bloque que `next dev` escribe en `AGENTS.md` desde 16.3). Para NestJS no hay una skill confiable; `audit` lo informa.
+- Una wiki de GitHub clonada junto a los repos (`<repo>.wiki`) es parte del proyecto como su documentación funcional: el mapa la nombra, pero no recibe acciones de código ni entra en `github.repos` (no tiene issues ni PRs). Cómo la usa el proyecto (fuente de verdad o docs que crecen con cada desarrollo) va en el `AGENTS.md`, fuera del bloque.
 - No commitea: los cambios a los repos quedan en su working tree, para entregarlos con una rama y un PR.
 
 ## Configuración del proyecto: `ai-workflow.json`

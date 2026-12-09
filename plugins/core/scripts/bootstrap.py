@@ -134,6 +134,7 @@ def block_for(facts, scope):
             stack = ", ".join(repo.get("stack", {})) or "no stack detected"
             rules = f" Rules: `{repo['path']}/AGENTS.md`." if (Path(facts["root"]) / repo["path"] / "AGENTS.md").exists() else ""
             lines.append(f"  - `{repo['path']}/`: {name}, {stack}.{rules}")
+        lines += [f"- Functional docs: `{wiki['path']}/`, the GitHub wiki of {wiki['of']}." for wiki in facts["wikis"]]
     else:
         repo = next(r for r in facts["repos"].values() if scope_of(r["path"]) == scope)
         lines = ["## Project map", ""] + (repo_lines(repo) or ["- Nothing to map yet."])
@@ -295,7 +296,7 @@ def repo_actions(root, facts, name, repo, skipped):
             ("sonarjs", not tools["sonarjs"], "eslint-plugin-sonarjs (Sonar's rules in ESLint)"),
             ("prettier", not tools["prettier"], "Prettier"),
             ("husky", tools["husky"] is None, "Husky with lint-staged and commitlint"),
-            ("tests", not repo["tests"]["runners"], "A test runner and a test script"),
+            ("tests", not repo["tests"]["runners"] or not repo["tests"]["script"], "A test runner and a test script"),
             ("ci", not tools["ci"]["files"], "CI: lint, typecheck, tests, build and dependency audit"),
             ("secret-scan", not repo["security"]["secretScan"], "Secret scanning (gitleaks)"),
             ("dependency-audit", tools["ci"]["files"] and not repo["security"]["dependencyAuditInCi"], "Dependency audit in CI"),

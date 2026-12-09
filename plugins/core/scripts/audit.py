@@ -337,6 +337,16 @@ def repo_facts(path):
     }
 
 
+def is_wiki(path):
+    return path.name.endswith(".wiki") or ((github_remote(path) or {}).get("repo") or "").endswith(".wiki")
+
+
+def wikis(root):
+    """GitHub wiki clones next to the repositories: the project's functional docs, not code to index or lint."""
+    found = [d for d in sorted(root.iterdir()) if d.is_dir() and is_git_root(d) and is_wiki(d)] if root.is_dir() else []
+    return [{"path": d.name, "of": d.name[:-len(".wiki")] if d.name.endswith(".wiki") else d.name} for d in found]
+
+
 def layout(root):
     """(kind, config path, {repo name: path relative to root})."""
     config_path = root / aiw_config.FILE_NAMES[0]
@@ -351,7 +361,7 @@ def layout(root):
     if is_git_root(root):
         remote = github_remote(root)
         return "repo", config_name, {(remote or {}).get("repo") or root.name: "."}
-    children = {d.name: d.name for d in sorted(root.iterdir()) if d.is_dir() and is_git_root(d)} if root.is_dir() else {}
+    children = {d.name: d.name for d in sorted(root.iterdir()) if is_git_root(d) and not is_wiki(d)} if root.is_dir() else {}
     if children:
         return "workspace", config_name, children
     return "empty", config_name, {root.name: "."}
@@ -373,6 +383,7 @@ def collect(root):
         "config": config,
         "rootAgents": agents(root),
         "codegraphServers": servers,
+        "wikis": wikis(root),
         "repos": {},
         "externalSkills": {
             "security": {**external_skill("security", "security-audit-skill", "security-audit"),

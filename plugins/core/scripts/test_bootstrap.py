@@ -236,6 +236,19 @@ class WorkspaceTest(Sandbox):
         self.assertFalse((self.root / "AGENTS.md").exists())
         self.assertFalse((self.root / "back/.codegraph").exists())
 
+    def test_a_wiki_is_mapped_as_functional_docs_and_left_out_of_code_actions(self):
+        make_repo(self.root / "front.wiki", "git@github.com:acme/front.wiki.git", files={"tools/index.py": "x = 1\n"})
+        plan = bootstrap.plan(self.root)
+        self.assertEqual([i for i in ids(plan) if "wiki" in i], [])
+        bootstrap.apply(self.root, ["config", "agents-block:."])
+        self.assertEqual(json.loads((self.root / "ai-workflow.json").read_text())["github"]["repos"], ["back", "front"])
+        self.assertIn("`front.wiki/`", (self.root / "AGENTS.md").read_text())
+
+    def test_a_test_runner_without_a_test_script_is_a_gap(self):
+        make_repo(self.root / "web", "git@github.com:acme/web.git",
+                  {"scripts": {"build": "vite build"}, "devDependencies": {"vitest": "3"}})
+        self.assertEqual(self.by_id(bootstrap.plan(self.root))["tests:web"]["kind"], "agent")
+
     def test_tooling_is_left_to_the_agent(self):
         results = bootstrap.apply(self.root, ["husky:back"])
         self.assertEqual(results, [{"id": "husky:back", "status": "agent"}])
