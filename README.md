@@ -61,6 +61,8 @@ Se cambian con `/plugin configure core@ai-workflow`: en un campo de texto el val
 | `deliver` | Lleva una tarea refinada de la issue a PRs con veredicto de merge gate sin frenar: brief (corta solo si no está alineada o tiene dudas), sub-issues y ramas, OpenSpec revisado por un crítico independiente, TDD, review y correcciones, PR y gate con evidencia, en worktrees propios. Una tarea por vez, repos en serie. Solo Claude Code (usa el Workflow tool). Diseño en `docs/deliver-design.md` |
 | `weekly-summary` | Resumen semanal desde GitHub, agrupado por historia |
 | `catch-up` | Retoma lo que dejó la otra IA (Claude o Codex): brief, tareas de OpenSpec, git y el log de su sesión |
+| `audit` | Revisa un repo o un workspace ya armado contra el estándar y lista las brechas sin tocar nada: tooling (ESLint con sonarjs, Prettier, Husky, CI, tests), seguridad, docs por rol (`AGENTS.md` corto que enlaza, una sola fuente por regla), framework de specs y el estándar (OpenSpec, Codegraph, TDD). Cada brecha dice qué acción de `bootstrap` la arregla y si es local o implica PR |
+| `bootstrap` | Arma un proyecto nuevo o completa uno existente con lo que elijas, ítem por ítem, separando lo local de lo que implica PR en un repo. Idempotente. Ver [Inicializar un proyecto](#inicializar-un-proyecto-audit-y-bootstrap) |
 
 ### Criterios de calidad: uno solo para desarrollar y revisar
 
@@ -97,6 +99,22 @@ Las revisiones usan [`security-audit`](https://github.com/cloudflare/security-au
 - Enlaza `/ponytail-review` (revisión del diff que lee también el código que rodea al cambio) y `/ponytail-audit` (el repo entero, priorizado). Son complementarias: el gate sigue siendo `review` / `pr-review`.
 - No instala el plugin de Ponytail (sus hooks, el panel de costos y los niveles `lite`/`ultra`). Si lo querés, instalalo aparte y poné esta opción en `off` para no duplicar las reglas.
 - Para no usarla: opción `ponytail` en `off`.
+
+## Inicializar un proyecto: `audit` y `bootstrap`
+
+`audit` informa y `bootstrap` aplica lo que elegís. Los dos se apoyan en `scripts/audit.py`, que junta los hechos (stack, tooling, docs, specs, Codegraph, seguridad) de un repo, de un workspace con varios repos o de una carpeta vacía.
+
+El plan de `bootstrap` separa dos grupos, para que puedas aplicar solo lo que no toca los repos (por ejemplo Codegraph y los archivos del workspace, sin Husky ni ESLint):
+
+| Grupo | Acciones |
+|---|---|
+| Locales | `AGENTS.md` y `CLAUDE.md` del workspace, `ai-workflow.json` (desde los remotos y los scripts de `package.json`), índice de Codegraph (fuera de git con `.git/info/exclude`), servidor MCP de Codegraph en `.mcp.json` y `.codex/config.toml`, skill de seguridad de Cloudflare |
+| Implican PR | `AGENTS.md` y `CLAUDE.md` de cada repo, `openspec init` (solo si no hay otro framework de specs), plantillas de docs faltantes (`templates/docs/`), docs de Next.js por versión (`@next/codemod agents-md`, antes de 16.3), Dependabot, `.env` en `.gitignore`, y el tooling: ESLint, `eslint-plugin-sonarjs` (las reglas de Sonar sin servidor Sonar), Prettier, Husky, runner de tests, CI, escaneo de secretos y auditoría de dependencias |
+
+- Nunca pisa un archivo: en `AGENTS.md` solo toca el bloque `<!-- ai-workflow:start -->…<!-- ai-workflow:end -->`, y en JSON y TOML solo agrega lo que falta. Correrlo dos veces no cambia nada la segunda vez.
+- El bloque lleva el mapa del proyecto (docs, specs, stack, repos), nunca las reglas del plugin: todos tienen el plugin y una segunda copia se desactualizaría. `audit` marca las líneas de un `AGENTS.md` que repiten una regla del plugin.
+- Skills de stack: `next-best-practices` ya no existe (Vercel la pasó al paquete de Next.js: docs en `node_modules/next/dist/docs/` y un bloque que `next dev` escribe en `AGENTS.md` desde 16.3). Para NestJS no hay una skill confiable; `audit` lo informa.
+- No commitea: los cambios a los repos quedan en su working tree, para entregarlos con una rama y un PR.
 
 ## Configuración del proyecto: `ai-workflow.json`
 
@@ -157,6 +175,9 @@ plugins/core/
   skills/review/                     revisión independiente: Codex si está, si no Claude
   skills/sync/                       copia las reglas a ~/.codex/AGENTS.md
   skills/task, pr-review, deliver, weekly-summary, catch-up/
+  skills/audit, bootstrap/              brechas contra el estándar, e inicialización ítem por ítem
+  scripts/audit.py, bootstrap.py       hechos del proyecto, y plan y aplicación del bootstrap
+  templates/                           AGENTS.md y plantillas de docs que usa bootstrap
   agents/                            explorer, researcher
   scripts/aiw_config.py              busca y resuelve ai-workflow.json
   scripts/external-skills.sh         instala skills de terceros (external-skills.conf): security-audit, Ponytail
