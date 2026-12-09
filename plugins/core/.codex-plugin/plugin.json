@@ -1,6 +1,6 @@
 {
   "name": "core",
-  "version": "0.9.1",
+  "version": "0.10.0",
   "description": "Always-on core rules and an independent review that uses Codex when installed.",
   "author": {
     "name": "gino-carignano"

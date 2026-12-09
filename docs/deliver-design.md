@@ -1,5 +1,7 @@
 # Diseño: `core:deliver`, de la tarea al PR listo para merge
 
+> **Desactivado.** `deliver` y el merge gate no se usan; están guardados en `plugins/core/disabled/` (ver su README).
+
 Estado: implementado en 0.8.0 junto con el merge gate (2026-11-25), sin piloto todavía. Los tests del orquestador simulan los agentes; el comportamiento de cada etapa depende de las skills que llama.
 
 ## Objetivo

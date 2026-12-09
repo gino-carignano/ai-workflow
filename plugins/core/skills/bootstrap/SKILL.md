@@ -77,7 +77,7 @@ These depend on the project, so you set them up, one action at a time, in the re
 | `sonarjs` | `eslint-plugin-sonarjs` with its recommended config in the ESLint config: it brings Sonar's checks without a Sonar server |
 | `prettier` | Prettier with a minimal `.prettierrc.json`, `eslint-config-prettier`, and `format` / `format:check` scripts |
 | `husky` | Husky (`prepare` script), lint-staged on pre-commit, typecheck and tests on pre-push (only the scripts that exist), commitlint with `@commitlint/config-conventional` on commit-msg |
-| `tests` | The stack's test runner when there is none (Jest for NestJS, Vitest otherwise) and a `test` script that runs it, so the merge gate runs the tests too. No placeholder test: the first test comes with the first behavior |
+| `tests` | The stack's test runner when there is none (Jest for NestJS, Vitest otherwise) and a `test` script that runs it, so CI and reviews run the tests too. No placeholder test: the first test comes with the first behavior |
 | `ci` | `.github/workflows/ci.yml` on pull requests: install with the frozen lockfile, lint, typecheck, `format:check`, tests, build and `<pm> audit --prod --audit-level=high`, each only if the script exists |
 | `secret-scan` | A CI job that runs the gitleaks CLI on the pull request (the gitleaks GitHub Action needs a paid license for organization repositories). A `.gitleaksignore` only for verified false positives |
 | `dependency-audit` | The `<pm> audit --prod --audit-level=high` step in the existing CI |

@@ -57,8 +57,7 @@ Se cambian con `/plugin configure core@ai-workflow`: en un campo de texto el val
 | `review` | Revisión independiente del diff local o de la rama completa (`--base`), con los mismos criterios y el mismo procedimiento que `pr-review` (Codex si está, si no un subagente de Claude). Si hay brief de la tarea, verifica sus criterios de aceptación y sus casos borde. Después corrige los hallazgos que apruebes, con un test de regresión primero |
 | `sync` | Copia las reglas a `~/.codex/AGENTS.md`. Claude ya lo hace solo al iniciar sesión; a mano solo hace falta si usás Codex sin Claude |
 | `task` | Arma el brief de una tarea (issue, alcance, estado, contexto, contrato, chequeo funcional, casos borde y criterios de review que aplican) y se detiene para que lo apruebes. El brief guarda el estado para retomar |
-| `pr-review` | Revisa un PR de cualquier repo del proyecto contra su tarea, su spec y los criterios del repo, verifica el head en un worktree limpio, junta evidencia (capturas, llamadas a endpoints) y da un veredicto de merge gate (✅ listo, 👀 revisión humana, ❌ cambios) como label y commit status; publica solo con tu confirmación. Seguimiento incremental, impacto en otros repos, `--signoff` para cerrar un 👀, mergear solo si lo pedís |
-| `deliver` | Lleva una tarea refinada de la issue a PRs con veredicto de merge gate sin frenar: brief (corta solo si no está alineada o tiene dudas), sub-issues y ramas, OpenSpec revisado por un crítico independiente, TDD, review y correcciones, PR y gate con evidencia, en worktrees propios. Una tarea por vez, repos en serie. Solo Claude Code (usa el Workflow tool). Diseño en `docs/deliver-design.md` |
+| `pr-review` | Revisa un PR de cualquier repo del proyecto contra su tarea, su spec y los criterios del repo; publica solo con tu confirmación. Seguimiento incremental, impacto en otros repos, aprobar o mergear solo si lo pedís |
 | `weekly-summary` | Resumen semanal desde GitHub, agrupado por historia |
 | `catch-up` | Retoma lo que dejó la otra IA (Claude o Codex): brief, tareas de OpenSpec, git y el log de su sesión |
 | `audit` | Revisa un repo o un workspace ya armado contra el estándar y lista las brechas sin tocar nada: tooling (ESLint con sonarjs, Prettier, Husky, CI, tests), seguridad, docs por rol (`AGENTS.md` corto que enlaza, una sola fuente por regla), framework de specs y el estándar (OpenSpec, Codegraph, TDD). Cada brecha dice qué acción de `bootstrap` la arregla y si es local o implica PR |
@@ -69,7 +68,6 @@ Se cambian con `/plugin configure core@ai-workflow`: en un campo de texto el val
 `references/quality-criteria.md` es la misma vara para las dos etapas, sumada a los `reviewCriteria` de cada repo:
 
 - **Desarrollo:** las reglas siempre activas (sección "Definition of done") lo nombran con su ruta. `task` arma con él la matriz de casos borde y los criterios que aplican a la tarea; cada caso pasa a un escenario de la spec y a un test RED.
-- **Merge gate:** `pr-review` no aprueba en GitHub (el autor no puede aprobarse a sí mismo): publica un label y un commit status `ai/merge-gate` sobre el head. El status queda atado al commit, así que cualquier push lo invalida hasta la próxima revisión. Para que sea obligatorio, branch protection del repo exige ese status. Las condiciones están en `references/merge-gate.md`.
 - **Review:** `review` y `pr-review` corren el mismo procedimiento (`references/review-procedure.md`): mismo reviewer, mismo prompt, misma escala. `review` además contrasta el diff con los criterios de aceptación y los casos borde del brief. `pr-review` vuelve a verificar los criterios contra el issue y la fuente funcional, y suma lo que un review local no ve: impacto en otros repos y CI.
 - **Hallazgos:** cada 🔴/🟠 trae el arreglo completo y su impacto (callers, roles, estados, contrato, tests y docs que toca). Un solo hallazgo por causa raíz. Como máximo 3 🟡.
 - **Rondas siguientes:** solo 🔴/🟠 en líneas que cambiaron. Lo que ya se revisó y se pasó por alto no vuelve como hallazgo nuevo.
@@ -133,18 +131,15 @@ Lo que las skills no pueden deducir. Va en la raíz del proyecto (en un workspac
     "backend": { "path": "backend", "reviewCriteria": ["docs/code-review.md"] },
     "frontend": { "path": "frontend", "reviewCriteria": ["docs/code-review.md"] }
   },
-  "functionalCheck": "wiki",
-  "gate": { "baseBranches": ["develop"], "maxLines": 800 }
+  "functionalCheck": "wiki"
 }
 ```
 
-Cada repo suma su parte del merge gate en `repos.<repo>.gate` (ver `references/merge-gate.md`):
+Cada repo puede marcar rutas sensibles en `repos.<repo>.gate.sensitive`, que usa `complexity`:
 
 ```json
 "gate": {
-  "verify": ["pnpm install --frozen-lockfile --prefer-offline", "pnpm lint", "pnpm test"],
-  "sensitive": [{ "reason": "migración", "paths": ["src/db/migrations/*"] }],
-  "evidence": { "skill": "evidence", "when": ["src/app/*"], "dir": "screenshots", "publish": "local" }
+  "sensitive": [{ "reason": "migración", "paths": ["src/db/migrations/*"] }]
 }
 ```
 
@@ -157,8 +152,7 @@ Cada repo suma su parte del merge gate en `repos.<repo>.gate` (ver `references/m
 | `functionalCheck` | Skill del proyecto que valida contra la fuente funcional (opcional) |
 | `complexity` | Un solo criterio de complejidad para Claude y Codex: un cambio es `deep` cuando toca una ruta `sensitive` del gate cuyo motivo está en `deepWhen`, o sus líneas cambiadas coinciden con `deepPatterns` (transacciones, locks); si no, `standard`. Lo decide `scripts/complexity.py`, sobre el diff (`review`, `pr-review`, correcciones) o sobre los archivos que planea el brief (`task --paths`) |
 | `models.claude`, `models.codex` | Modelo de cada herramienta por nivel: `standard` y `deep`, por ejemplo `sonnet`/`opus` y `gpt-6.1-terra`/`gpt-6.1-sol`. Codex lo recibe solo en `review` y `pr-review`. El de Claude lo recomienda el brief de `task` y lo cambiás vos (`/model`), porque una sesión no cambia su propio modelo. Sin esto, cada herramienta usa su modelo por defecto. La sección `codex` anterior (`models`, `deepWhen`, `deepPatterns`) se sigue leyendo |
-| `deliver.models` | Modelo de las etapas de `deliver` que ejecutan un plan ya aprobado (`implement`: preparar una rama apilada, build, abrir el PR, corregir lo del gate), por ejemplo `sonnet`. Brief, spec, crítico, review y gate siguen con el modelo de la sesión. Sin esto, todo usa el de la sesión |
-| `gate` (raíz y por repo) | Merge gate de `pr-review`: `verify` (comandos sobre el head), `sensitive` (rutas que piden revisión humana, con motivo), `evidence` (skill del proyecto que toma capturas o llama endpoints, `when` qué archivos la disparan, `dir`, `publish` `local` o `branch` con `branch`), `maxLines`, `baseBranches`, `labels`, `statusContext` (default `ai/merge-gate`) y `approve` (`label` o `github`). Lo del repo pisa lo de la raíz |
+| `gate.sensitive` (raíz y por repo) | Rutas sensibles con su motivo, para `complexity`. Lo del repo pisa lo de la raíz |
 
 Las convenciones escritas (cómo se nombran los issues, dónde está cada doc) siguen en el `AGENTS.md` del proyecto, que las skills leen.
 
@@ -175,7 +169,8 @@ plugins/core/
   hooks/hooks.json                   SessionStart → scripts/session-context.sh
   skills/review/                     revisión independiente: Codex si está, si no Claude
   skills/sync/                       copia las reglas a ~/.codex/AGENTS.md
-  skills/task, pr-review, deliver, weekly-summary, catch-up/
+  skills/task, pr-review, weekly-summary, catch-up/
+  disabled/                          deliver y el merge gate, desactivados (ver disabled/README.md)
   skills/audit, bootstrap/              brechas contra el estándar, e inicialización ítem por ítem
   scripts/audit.py, bootstrap.py       hechos del proyecto, y plan y aplicación del bootstrap
   templates/                           AGENTS.md y plantillas de docs que usa bootstrap
