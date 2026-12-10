@@ -57,7 +57,7 @@ Se cambian con `/plugin configure core@ai-workflow`: en un campo de texto el val
 | `review` | Revisión independiente del diff local o de la rama completa (`--base`), con los mismos criterios y el mismo procedimiento que `pr-review` (Codex si está, si no un subagente de Claude). Si hay brief de la tarea, verifica sus criterios de aceptación y sus casos borde. Después corrige los hallazgos que apruebes, con un test de regresión primero |
 | `sync` | Copia las reglas a `~/.codex/AGENTS.md`. Claude ya lo hace solo al iniciar sesión; a mano solo hace falta si usás Codex sin Claude |
 | `task` | Arma el brief de una tarea (issue, alcance, estado, contexto, contrato, chequeo funcional, casos borde y criterios de review que aplican) y se detiene para que lo apruebes. El brief guarda el estado para retomar |
-| `pr-review` | Revisa un PR de cualquier repo del proyecto contra su tarea, su spec y los criterios del repo; publica solo con tu confirmación. Seguimiento incremental, impacto en otros repos, aprobar o mergear solo si lo pedís |
+| `pr-review` | Revisa un PR de cualquier repo del proyecto contra su tarea, su spec y los criterios del repo; publica solo con tu confirmación. Si lo corre el autor del PR, redacta su respuesta a la revisión (`--reply`). Seguimiento incremental, impacto en otros repos, aprobar o mergear solo si lo pedís |
 | `weekly-summary` | Resumen semanal desde GitHub, agrupado por historia |
 | `catch-up` | Retoma lo que dejó la otra IA (Claude o Codex): brief, tareas de OpenSpec, git y el log de su sesión |
 | `audit` | Revisa un repo o un workspace ya armado contra el estándar y lista las brechas sin tocar nada: tooling (ESLint con sonarjs, Prettier, Husky, CI, tests), seguridad, docs por rol (`AGENTS.md` corto que enlaza, una sola fuente por regla), framework de specs y el estándar (OpenSpec, Codegraph, TDD). Cada brecha dice qué acción de `bootstrap` la arregla y si es local o implica PR |
@@ -165,7 +165,7 @@ plugins/core/
   .claude-plugin/plugin.json
   .codex-plugin/plugin.json
   rules/core.md                      reglas siempre activas: cortas, menos de 10.000 caracteres
-  references/                        criterios de calidad y procedimiento de review, compartidos por task, review y pr-review
+  references/                        criterios de calidad, procedimiento y templates de review, compartidos por task, review y pr-review
   hooks/hooks.json                   SessionStart → scripts/session-context.sh
   skills/review/                     revisión independiente: Codex si está, si no Claude
   skills/sync/                       copia las reglas a ~/.codex/AGENTS.md

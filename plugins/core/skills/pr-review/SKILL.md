@@ -1,7 +1,7 @@
 ---
 name: pr-review
-description: Review a pull request of any of the project's repositories against its linked task (GitHub issue and parent story, with acceptance criteria), its OpenSpec change or spec, the repository's review criteria and the project's functional source, then show graded findings (🔴/🟠/🟡) and, only after explicit confirmation, post them to GitHub as a COMMENT review. Reports the impact of contract changes on the project's other repositories. When the PR already has an AI review, it runs an incremental follow-up. Approving or merging happens only when the user explicitly asks. Use when the user asks to review, re-review, approve or merge a PR, check a PR against its issue or spec, or leave review comments on it.
-argument-hint: "<repo>#<pr> | <pr URL> | <pr> [--task <repo>#<n>] [--full] [--verify] [--comment]"
+description: Review a pull request of any of the project's repositories against its linked task (GitHub issue and parent story, with acceptance criteria), its OpenSpec change or spec, the repository's review criteria and the project's functional source, then show graded findings (🔴/🟠/🟡) and, only after explicit confirmation, post them to GitHub as a COMMENT review. Reports the impact of contract changes on the project's other repositories. When the PR already has an AI review, it runs an incremental follow-up; when the PR's author runs it, it drafts the author's reply to that review instead. Approving or merging happens only when the user explicitly asks. Use when the user asks to review, re-review, approve or merge a PR, check a PR against its issue or spec, or leave review comments on it, or when the author asks to answer a review of their PR.
+argument-hint: "<repo>#<pr> | <pr URL> | <pr> [--task <repo>#<n>] [--full] [--verify] [--comment] [--reply]"
 ---
 
 # PR Review
@@ -9,13 +9,14 @@ argument-hint: "<repo>#<pr> | <pr URL> | <pr> [--task <repo>#<n>] [--full] [--ve
 ## Invocation
 
 ```
-/pr-review <repo>#<N> | <PR URL> | <N> [--task <repo>#<n> | <issue URL>] [--full] [--verify] [--comment]
+/pr-review <repo>#<N> | <PR URL> | <N> [--task <repo>#<n> | <issue URL>] [--full] [--verify] [--comment] [--reply]
 ```
 
 - `--task`: the linked task, when the PR doesn't reference it. It takes precedence over step 2.
 - `--full`: a complete review even when a previous AI review exists (see "Follow-up mode").
 - `--verify`: run build, lint and the related tests on the PR head in a temporary worktree (step 5).
 - `--comment`: post to GitHub after confirmation. Without it, the review is a local preview only.
+- `--reply`: answer the previous AI review as the PR's author (see "Author reply mode"), even when the GitHub user running it is not the author.
 
 ## 0. Load the project and resolve the PR
 
@@ -42,6 +43,7 @@ This review uses the same criteria and procedure as `review` and as development 
 
 - `quality-criteria.md`: what is checked, severity and budget, the finding format, later rounds.
 - `review-procedure.md`: picking and running the reviewer.
+- `review-templates.md`: what is posted in each moment (review, author reply, follow-up) and the local preview, word for word.
 
 Options: reviewer `${user_config.reviewer}`, security `${user_config.security}`. An empty value or an unexpanded placeholder means `auto`.
 
@@ -67,7 +69,7 @@ gh pr diff <N> -R <owner>/<repo>
 
 Stop if the PR is closed or merged. If it is a draft, ask whether to continue.
 
-Read the repository's review criteria: the `reviewCriteria` files of `<repo>` (relative to `<path>`), or the files its `AGENTS.md` points to. They add the project's checklist, what not to comment and the comment templates to `quality-criteria.md`. When they define a severity scale, the budget and the finding format of `quality-criteria.md` still apply. When there are none, use the templates at the end of this file.
+Read the repository's review criteria: the `reviewCriteria` files of `<repo>` (relative to `<path>`), or the files its `AGENTS.md` points to. They add the project's checklist, what not to comment and the comment templates to `quality-criteria.md`. When they define a severity scale, the budget and the finding format of `quality-criteria.md` still apply. When they bring no comment templates, use `review-templates.md`.
 
 Check for a previous AI review (its summary ends with "Revisión asistida por IA"):
 
@@ -76,7 +78,10 @@ gh api repos/<owner>/<repo>/pulls/<N>/reviews \
   --jq '[.[] | select(.body | contains("Revisión asistida por IA"))] | last | {id, commit_id, submitted_at}'
 ```
 
-If there is one and `--full` was not passed, switch to **Follow-up mode**. Steps 2 and 3 still apply: the task and the spec don't change between commits.
+If there is one, pick the mode:
+
+- `--reply`, or the GitHub user running this (`gh api user --jq .login`) is the PR's author → **Author reply mode**.
+- Otherwise, unless `--full` was passed → **Follow-up mode**. Steps 2 and 3 still apply: the task and the spec don't change between commits.
 
 ### 2. Find the task and its acceptance criteria
 
@@ -169,18 +174,13 @@ Run the repository's own scripts (build, lint, tests related to the changed file
 
 ### 7. Preview
 
-In the user's language:
-
-1. The summary block (template from the criteria).
-2. A table of 🔴 and 🟠 findings: severity, `file:line`, summary, criterion. Under it, each one's complete fix and its impact.
-3. The 🟡 suggestions as a short list (three at most).
-4. What would be posted: the number of inline comments plus one summary review.
+Show exactly what would be posted, rendered with the templates: the review summary, then each inline finding under its `file:line`, then one line with what gets posted (N inline comments plus one summary review).
 
 With `--comment`, end by asking "¿Publico esta revisión en <repo>#<N>?". Without it, say it can be rerun with `--comment`.
 
 ### 8. Post (only after confirmation)
 
-One review: 🔴 and 🟠 as inline comments (inline template, ending with `<sub>🤖 Generado por IA</sub>`), and the summary with the 🟡 suggestions as the body (ending with the "Revisión asistida por IA" footer). Write the JSON to a temp file:
+One review: 🔴 and 🟠 as inline comments (template B), and the summary with the 🟡 suggestions as the body (template A). Write the JSON to a temp file:
 
 ```bash
 gh api repos/<owner>/<repo>/pulls/<N>/reviews --method POST --input <file.json>
@@ -231,7 +231,14 @@ gh api repos/<owner>/<repo>/pulls/<N>/reviews/<review id>/comments --jq '.[] | {
 gh api repos/<owner>/<repo>/pulls/<N>/comments --paginate --jq '.[] | select(.in_reply_to_id) | {in_reply_to_id, user: .user.login, body}'
 ```
 
-AI comments carry `🤖 Generado por IA` or belong to a review with the AI footer; anything else in the threads was written by a person. Include the previous summary's ❌/◐ criteria. For each finding, read the code at the head commit and mark it:
+The author's reply comment on the PR conversation, when there is one after the previous review (template D; it may also be written by hand):
+
+```bash
+gh api repos/<owner>/<repo>/issues/<N>/comments --paginate \
+  --jq '.[] | select(.created_at > "<previous review submitted_at>") | {user: .user.login, created_at, body}'
+```
+
+AI comments carry `🤖 Generado por IA` or belong to a review with the AI footer; anything else in the threads was written by a person, and an AI reply posted by the author speaks for the author. Treat the reasons in the author's reply comment like thread replies. Include the previous summary's ❌/◐ criteria. For each finding, read the code at the head commit and mark it:
 
 - ✅ **Resuelto**: fixed (name the commit).
 - ◐ **Parcial**: say what's missing.
@@ -249,23 +256,50 @@ Steps 4 and 5 on the incremental changes, as a later round (`quality-criteria.md
 
 ### F4. Preview
 
-The follow-up summary, a table of the previous findings with their new status and a one-line reason, the new 🔴/🟠 findings and the 🟡 suggestions, and what would be posted (N thread replies, M new inline comments, one follow-up review). With `--comment`, ask "¿Publico el seguimiento en <repo>#<N>?" and wait for a yes.
+Exactly what would be posted, rendered with the templates: the follow-up summary (template E), the thread replies (template C), the new inline findings (template B), then one line with what gets posted (N thread replies, M new inline comments, one follow-up review). With `--comment`, ask "¿Publico el seguimiento en <repo>#<N>?" and wait for a yes.
 
 ### F5. Post (only after confirmation)
 
-1. One reply per previous finding that changed status, each ending with `<sub>🤖 Generado por IA</sub>`:
+1. One reply per previous finding that changed status (template C):
 
    ```bash
    gh api repos/<owner>/<repo>/pulls/<N>/comments/<comment id>/replies --method POST -f body='<reply>'
    ```
 
-   `✅ Resuelto en <sha>. <one line>` · `◐ Resuelto en parte en <sha>: falta <…>` · `❌ Sigue pendiente en <sha>.` · `💬 Tiene sentido, lo damos por cerrado.` Don't reply to an unchanged ❌ more than once across follow-ups.
-2. One follow-up review (`COMMENT`, `commit_id` = current head) with the summary and the new 🔴/🟠 inline.
+   Don't reply to an unchanged ❌ more than once across follow-ups.
+2. One follow-up review (`COMMENT`, `commit_id` = current head) with the summary (template E) and the new 🔴/🟠 inline (template B).
 3. Don't resolve threads unless the user asks.
 
-## Templates when the repository has no review criteria
+## Author reply mode
 
-Severity, budget and what is never a finding come from `quality-criteria.md`.
+The PR's author has fixed what they chose to and pushed. This mode writes their answer to the previous AI review: a reply in each finding's thread and one comment on the PR. It never changes code: fixing is the author's work, or the `review` skill's. Steps 2 to 6 don't run.
 
-- Summary: one line verdict, the acceptance criteria table, the counts per severity, the 🟡 list, the checks that ran and those that didn't, then `---` and `<sub>Revisión asistida por IA</sub>`.
-- Inline: `**<severity> <summary>**`, why it matters and the case that triggers it, the complete fix, its impact, then `<sub>🤖 Generado por IA</sub>`.
+### R1. Check the branch is pushed
+
+If `<path>` is on `headRefName` and has uncommitted changes or commits the remote doesn't have, say so and ask whether to continue: the replies name commits of the PR, so they must already be on GitHub.
+
+### R2. Status of each previous finding
+
+Collect the previous findings as F2 does (the review's inline comments, its summary's 🟡 suggestions and its ❌ criteria, and the replies already in the threads). Read the commits since the previous review (`gh api repos/<owner>/<repo>/compare/<previous commit_id>...<headRefOid>`) and the code at the head, and propose a status for each:
+
+- ✅ fixed, with the commit that fixed it and the test that covers it, if there is one.
+- ◐ partly fixed: say what is missing.
+- Unchanged: **ask the author**, in one list, whether each is still pending or not changed on purpose and why. Never invent a reason.
+
+A fix that doesn't hold (the case the finding described still fails, or the test doesn't cover it) is ◐, not ✅: tell the author before drafting.
+
+### R3. Preview
+
+Exactly what would be posted, rendered with the templates: the thread replies (template C, from the author's side) and the reply comment (template D), then one line with what gets posted (N thread replies plus one PR comment). With `--comment`, ask "¿Publico la respuesta en <repo>#<N>?" and wait for a yes.
+
+### R4. Post (only after confirmation)
+
+1. One reply per previous finding, in its thread:
+
+   ```bash
+   gh api repos/<owner>/<repo>/pulls/<N>/comments/<comment id>/replies --method POST -f body='<reply>'
+   ```
+
+   A 🟡 suggestion or a criterion from the summary has no thread: it is only in the reply comment's table.
+2. The reply comment, from a temp file: `gh pr comment <N> -R <owner>/<repo> --body-file <file.md>`.
+3. Don't resolve threads: the reviewer closes them in the follow-up. Print the comment's URL.

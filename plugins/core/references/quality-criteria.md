@@ -60,6 +60,7 @@ A finding that cannot be pointed to in the diff and confirmed by reading the cod
 Each finding, numbered:
 
 - severity, `file:line` (in the new version), a one-line summary;
+- what happens, in plain words, for a reader who doesn't know the code: what a user or the business sees, in which situation, with one concrete example;
 - the problem and the case that triggers it (state, role, input);
 - **the complete fix**, not the smallest patch that silences it;
 - **its impact**, for 🔴 and 🟠: what else goes through the code the fix changes (callers, roles, states, screens or repositories that use the contract), how each behaves after the fix, the tests the fix adds, and the specs or docs it updates. If nothing else is affected, say so;
