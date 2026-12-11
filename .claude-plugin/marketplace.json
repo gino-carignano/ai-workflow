@@ -8,7 +8,7 @@
     {
       "name": "core",
       "source": "./plugins/core",
-      "description": "Always-on core rules and an independent review that uses Codex when installed."
+      "description": "Always-on rules, shared quality criteria, and skills to plan tasks, review changes and pull requests, and audit and bootstrap projects."
     }
   ]
 }

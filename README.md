@@ -2,7 +2,7 @@
 
 Reglas y skills genéricas para trabajar con IA, distribuidas como plugin para Claude Code y Codex. Lo específico de cada proyecto (su `AGENTS.md`, su documentación) se queda en el proyecto, que puede pisar cualquier regla de acá.
 
-> Estado: prueba de concepto. Ver [docs/spike-checklist.md](docs/spike-checklist.md).
+> Estado: en uso por el equipo. La prueba de concepto inicial está en [docs/spike-checklist.md](docs/spike-checklist.md).
 
 ## Instalación
 
@@ -13,16 +13,12 @@ claude plugin marketplace add gino-carignano/ai-workflow
 claude plugin install core@ai-workflow
 ```
 
-El repo es privado: git tiene que poder clonarlo con tus credenciales (SSH o `gh auth setup-git`).
-
 ### Codex (opcional)
 
 ```bash
-codex plugin marketplace add git@github.com:gino-carignano/ai-workflow.git
+codex plugin marketplace add gino-carignano/ai-workflow
 codex plugin add core@ai-workflow
 ```
-
-Con un repo privado, Codex necesita la URL SSH: con `owner/repo` clona por HTTPS sin credenciales y falla con "Repository not found".
 
 Codex no ejecuta hooks de plugins, así que las reglas siempre activas le llegan por otra vía: un bloque administrado en `~/.codex/AGENTS.md`, que Codex lee en todos los proyectos.
 
@@ -37,7 +33,7 @@ Quien no usa Codex no necesita nada más: la skill `review` usa Claude cuando Co
 
 | Plugin | Contenido |
 |---|---|
-| `core` | Reglas siempre activas (`rules/core.md`: en Claude las inyecta un hook al iniciar sesión, en Codex las copia ese mismo hook o la skill `sync`) y la skill `review` |
+| `core` | Reglas siempre activas (`rules/core.md`: en Claude las inyecta un hook al iniciar sesión, en Codex las copia ese mismo hook o la skill `sync`), criterios de calidad compartidos, las skills de abajo, los agentes `explorer` y `researcher`, y las skills externas (seguridad de Cloudflare y Ponytail) |
 
 ### Configuración
 
@@ -131,7 +127,12 @@ Lo que las skills no pueden deducir. Va en la raíz del proyecto (en un workspac
     "backend": { "path": "backend", "reviewCriteria": ["docs/code-review.md"] },
     "frontend": { "path": "frontend", "reviewCriteria": ["docs/code-review.md"] }
   },
-  "functionalCheck": "wiki"
+  "functionalCheck": "wiki",
+  "complexity": { "deepWhen": ["migración"], "deepPatterns": ["\\btransaction\\b", "FOR UPDATE"] },
+  "models": {
+    "claude": { "standard": "sonnet", "deep": "opus" },
+    "codex": { "standard": "gpt-6.1-terra", "deep": "gpt-6.1-sol" }
+  }
 }
 ```
 
@@ -159,25 +160,30 @@ Las convenciones escritas (cómo se nombran los issues, dónde está cada doc) s
 ## Estructura
 
 ```
-.claude-plugin/marketplace.json      marketplace de Claude Code
-.agents/plugins/marketplace.json     marketplace de Codex
+.claude-plugin/marketplace.json        marketplace de Claude Code
+.agents/plugins/marketplace.json       marketplace de Codex
 plugins/core/
   .claude-plugin/plugin.json
   .codex-plugin/plugin.json
-  rules/core.md                      reglas siempre activas: cortas, menos de 10.000 caracteres
-  references/                        criterios de calidad, procedimiento y templates de review, compartidos por task, review y pr-review
-  hooks/hooks.json                   SessionStart → scripts/session-context.sh
-  skills/review/                     revisión independiente: Codex si está, si no Claude
-  skills/sync/                       copia las reglas a ~/.codex/AGENTS.md
+  rules/core.md                        reglas siempre activas: cortas, menos de 10.000 caracteres
+  rules/ponytail-overrides.md          dónde las reglas del plugin pisan a Ponytail
+  references/                          criterios de calidad, procedimiento y templates de review, compartidos por task, review y pr-review
+  hooks/hooks.json                     SessionStart → scripts/session-context.sh
+  skills/review/                       revisión independiente: Codex si está, si no Claude
+  skills/sync/                         copia las reglas a ~/.codex/AGENTS.md
   skills/task, pr-review, weekly-summary, catch-up/
-  disabled/                          deliver y el merge gate, desactivados (ver disabled/README.md)
-  skills/audit, bootstrap/              brechas contra el estándar, e inicialización ítem por ítem
-  scripts/audit.py, bootstrap.py       hechos del proyecto, y plan y aplicación del bootstrap
+  skills/audit, bootstrap/             brechas contra el estándar, e inicialización ítem por ítem
+  agents/                              explorer, researcher
   templates/                           AGENTS.md y plantillas de docs que usa bootstrap
-  agents/                            explorer, researcher
-  scripts/aiw_config.py              busca y resuelve ai-workflow.json
-  scripts/external-skills.sh         instala skills de terceros (external-skills.conf): security-audit, Ponytail
-  rules/ponytail-overrides.md        dónde las reglas del plugin pisan a Ponytail
+  scripts/session-context.sh, rules.sh arma las reglas para Claude y la copia de Codex
+  scripts/aiw_config.py                busca y resuelve ai-workflow.json
+  scripts/audit.py, bootstrap.py       hechos del proyecto, y plan y aplicación del bootstrap
+  scripts/complexity.py                nivel standard/deep de un cambio y el modelo de cada herramienta
+  scripts/merge_gate.py                rutas sensibles (gate.sensitive), que usa complexity.py
+  scripts/tasks_left.py                tareas pendientes de un change de OpenSpec
+  scripts/external-skills.sh           instala skills de terceros (external-skills.conf): security-audit, Ponytail
+  scripts/test_*.py                    tests de los scripts
+  disabled/                            deliver y el merge gate, desactivados (ver disabled/README.md)
 ```
 
 ## Desarrollo

@@ -1,7 +1,7 @@
 {
   "name": "core",
   "version": "0.11.0",
-  "description": "Always-on core rules and an independent review that uses Codex when installed.",
+  "description": "Always-on rules, shared quality criteria, and skills to plan tasks, review changes and pull requests, and audit and bootstrap projects.",
   "author": {
     "name": "gino-carignano"
   },
@@ -10,7 +10,7 @@
   "hooks": "./hooks/hooks.json",
   "interface": {
     "displayName": "AI Workflow Core",
-    "shortDescription": "Core rules and independent review",
+    "shortDescription": "Core rules, task briefs and reviews",
     "developerName": "gino-carignano",
     "category": "Developer Tools",
     "capabilities": ["Interactive", "Read", "Write"]

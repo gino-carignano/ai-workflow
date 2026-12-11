@@ -14,6 +14,7 @@ Objetivo: confirmar con evidencia qué funciona en cada herramienta antes de mig
 
 ## Resultados
 
+- **El repo es público desde 2026-12**: las notas sobre el repo privado y la URL SSH de abajo quedan como registro de la prueba.
 - **Codex clona por HTTPS sin credenciales** (2026-11-18): `codex plugin marketplace add gino-carignano/ai-workflow` falla con "Repository not found" en un repo privado. Funciona con la URL SSH: `codex plugin marketplace add git@github.com:gino-carignano/ai-workflow.git`. La alternativa es `gh auth setup-git`.
 - **Codex CLI no ejecuta hooks de plugins** (codex-cli 0.164.0): `codex features list` muestra `plugin_hooks: removed`. Los hooks de usuario sí funcionan (`hooks: stable`). Solución elegida: un bloque administrado en `~/.codex/AGENTS.md`. El hook `SessionStart` del plugin en Claude lo actualiza en silencio en cada sesión (verificado el 2026-11-18: una sesión nueva de Claude creó el archivo y `codex exec` citó las reglas). Quien usa solo Codex corre `$sync`. Se descartó un hook de usuario en `~/.codex/hooks.json` porque igual pedía un paso manual por persona.
 - **`userConfig` con `default` igual figura como no configurado** en Claude al instalar ("1 userConfig option not yet set"). La skill cae en `auto` igual, por la regla de placeholder vacío.
